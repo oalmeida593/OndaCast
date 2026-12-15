@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Sleek headphones arch + earcups + open book silhouette -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,3C7.03,3 3,7.03 3,12v5.5C3,18.88 4.12,20 5.5,20S8,18.88 8,17.5v-3C8,13.12 6.88,12 5.5,12c-0.36,0 -0.7,0.08 -1.01,0.22C4.64,8.21 7.95,5 12,5s7.36,3.21 7.51,7.22C19.2,12.08 18.86,12 18.5,12c-1.38,0 -2.5,1.12 -2.5,2.5v3c0,1.38 1.12,2.5 2.5,2.5S21,18.88 21,17.5V12C21,7.03 16.97,3 12,3z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.5,12.1L7.6,10.8C7.27,10.69 7,10.94 7,11.29v5.42c0,0.26 0.16,0.49 0.4,0.58l4.1,1.4V12.1zM12.5,12.1v6.59l4.1,-1.4c0.24,-0.09 0.4,-0.32 0.4,-0.58v-5.42c0,-0.35 -0.27,-0.6 -0.6,-0.49L12.5,12.1z" />
+</vector>

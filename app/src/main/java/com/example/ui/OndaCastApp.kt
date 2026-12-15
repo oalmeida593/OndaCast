@@ -1,0 +1,516 @@
+package com.example.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.model.EpisodeItem
+import com.example.data.model.LocalFolderBook
+import com.example.ui.components.BatchFolderImportDialog
+import com.example.ui.components.MiniPlayerBar
+import com.example.ui.components.NowPlayingSheet
+import com.example.ui.screens.DiscoverScreen
+import com.example.ui.screens.HomeDashboardScreen
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.LocalFolderDetailScreen
+import com.example.ui.screens.PodcastDetailScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.AppThemeMode
+
+private val speedOptions = listOf(0.8f, 1.0f, 1.2f, 1.5f, 2.0f)
+private val sleepTimerOptions = listOf<Int?>(null, 15, 30, 60)
+
+@Composable
+fun OndaCastApp(
+    viewModel: PodcastViewModel,
+    onRequestNotificationPermission: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val audiobooksState by viewModel.audiobooksState.collectAsStateWithLifecycle()
+    val batchImportState by viewModel.batchImportState.collectAsStateWithLifecycle()
+    val libraryFilter by viewModel.libraryFilter.collectAsStateWithLifecycle()
+    val localFolderDetailState by viewModel.localFolderDetailState.collectAsStateWithLifecycle()
+    val discoverState by viewModel.discoverState.collectAsStateWithLifecycle()
+    val subscribedShows by viewModel.subscribedShows.collectAsStateWithLifecycle()
+    val detailState by viewModel.detailState.collectAsStateWithLifecycle()
+    val inProgressEpisodes by viewModel.inProgressEpisodes.collectAsStateWithLifecycle()
+    val queuedEpisodes by viewModel.queuedEpisodes.collectAsStateWithLifecycle()
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val isNowPlayingOpen by viewModel.isNowPlayingOpen.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.addFolderToBatchQueue(treeUri)
+        }
+    }
+
+    LaunchedEffect(playbackState.errorMessage) {
+        val error = playbackState.errorMessage
+        if (error != null) {
+            snackbarHostState.showSnackbar(error)
+            viewModel.playbackController.clearError()
+        }
+    }
+
+    val playEpisodeWithPermission: (EpisodeItem) -> Unit = { episode ->
+        onRequestNotificationPermission()
+        viewModel.playOrToggleEpisode(episode)
+    }
+
+    val resumeFolderWithPermission: (LocalFolderBook) -> Unit = { folder ->
+        onRequestNotificationPermission()
+        viewModel.resumeLocalFolder(folder)
+    }
+
+    val hasMiniPlayer = playbackState.currentEpisode != null
+
+    Box(modifier = modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 720.dp
+
+            val navItemColors = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val railItemColors = NavigationRailItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (useRail) {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                ) { innerPadding ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    ) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxHeight(),
+                        ) {
+                            PodcastTab.entries.forEach { tab ->
+                                val selected = selectedTab == tab &&
+                                    detailState.show == null &&
+                                    localFolderDetailState.folder == null
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { viewModel.selectTab(tab) },
+                                    icon = { TabIcon(tab = tab, selected = selected) },
+                                    label = { Text(text = tabLabel(tab)) },
+                                    colors = railItemColors,
+                                    modifier = Modifier.testTag("nav_tab_${tab.name}"),
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = 900.dp)
+                                    .fillMaxSize(),
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    MainTabOrDetailContent(
+                                        selectedTab = selectedTab,
+                                        themeMode = themeMode,
+                                        audiobooksState = audiobooksState,
+                                        libraryFilter = libraryFilter,
+                                        localFolderDetailState = localFolderDetailState,
+                                        discoverState = discoverState,
+                                        subscribedShows = subscribedShows,
+                                        detailState = detailState,
+                                        inProgressEpisodes = inProgressEpisodes,
+                                        queuedEpisodes = queuedEpisodes,
+                                        playbackState = playbackState,
+                                        bottomContentPadding = if (hasMiniPlayer) 88.dp else 12.dp,
+                                        viewModel = viewModel,
+                                        onOpenBatchImport = viewModel::openBatchFolderImport,
+                                        onPlayOrToggle = playEpisodeWithPermission,
+                                        onResumeFolder = resumeFolderWithPermission,
+                                        onResumeMostRecentLocal = {
+                                            onRequestNotificationPermission()
+                                            viewModel.resumeMostRecentLocalTrack()
+                                        },
+                                        onPlayHighlight = {
+                                            onRequestNotificationPermission()
+                                            viewModel.playFeaturedHighlight()
+                                        },
+                                        onRequestNotificationPermission = onRequestNotificationPermission,
+                                    )
+                                }
+                                if (hasMiniPlayer) {
+                                    MiniPlayerBar(
+                                        playbackState = playbackState,
+                                        onOpenNowPlaying = viewModel::openNowPlaying,
+                                        onTogglePlayPause = {
+                                            onRequestNotificationPermission()
+                                            viewModel.playbackController.togglePlayPause()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    bottomBar = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.navigationBars),
+                        ) {
+                            if (hasMiniPlayer) {
+                                MiniPlayerBar(
+                                    playbackState = playbackState,
+                                    onOpenNowPlaying = viewModel::openNowPlaying,
+                                    onTogglePlayPause = {
+                                        onRequestNotificationPermission()
+                                        viewModel.playbackController.togglePlayPause()
+                                    },
+                                )
+                            }
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                windowInsets = WindowInsets(0, 0, 0, 0),
+                            ) {
+                                PodcastTab.entries.forEach { tab ->
+                                    val selected = selectedTab == tab
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { viewModel.selectTab(tab) },
+                                        icon = { TabIcon(tab = tab, selected = selected) },
+                                        label = {
+                                            Text(
+                                                text = tabLabel(tab),
+                                                maxLines = 1,
+                                            )
+                                        },
+                                        colors = navItemColors,
+                                        modifier = Modifier.testTag("nav_tab_${tab.name}"),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    ) {
+                        MainTabOrDetailContent(
+                            selectedTab = selectedTab,
+                            themeMode = themeMode,
+                            audiobooksState = audiobooksState,
+                            libraryFilter = libraryFilter,
+                            localFolderDetailState = localFolderDetailState,
+                            discoverState = discoverState,
+                            subscribedShows = subscribedShows,
+                            detailState = detailState,
+                            inProgressEpisodes = inProgressEpisodes,
+                            queuedEpisodes = queuedEpisodes,
+                            playbackState = playbackState,
+                            bottomContentPadding = 8.dp,
+                            viewModel = viewModel,
+                            onOpenBatchImport = viewModel::openBatchFolderImport,
+                            onPlayOrToggle = playEpisodeWithPermission,
+                            onResumeFolder = resumeFolderWithPermission,
+                            onResumeMostRecentLocal = {
+                                onRequestNotificationPermission()
+                                viewModel.resumeMostRecentLocalTrack()
+                            },
+                            onPlayHighlight = {
+                                onRequestNotificationPermission()
+                                viewModel.playFeaturedHighlight()
+                            },
+                            onRequestNotificationPermission = onRequestNotificationPermission,
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = isNowPlayingOpen && playbackState.currentEpisode != null,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        ) {
+            NowPlayingSheet(
+                playbackState = playbackState,
+                onClose = viewModel::closeNowPlaying,
+                onTogglePlayPause = {
+                    onRequestNotificationPermission()
+                    viewModel.playbackController.togglePlayPause()
+                },
+                onSeekTo = viewModel.playbackController::seekTo,
+                onSkipBackward = { viewModel.playbackController.skipBackward() },
+                onSkipForward = { viewModel.playbackController.skipForward() },
+                onCycleSpeed = {
+                    val idx = speedOptions.indexOf(playbackState.playbackSpeed)
+                    val next = speedOptions[(idx + 1) % speedOptions.size]
+                    viewModel.playbackController.setPlaybackSpeed(next)
+                },
+                onCycleSleepTimer = {
+                    val idx = sleepTimerOptions.indexOf(playbackState.sleepTimerMinutes)
+                    val next = sleepTimerOptions[(idx + 1) % sleepTimerOptions.size]
+                    viewModel.playbackController.setSleepTimer(next)
+                },
+                onToggleBluetoothAutoResume = viewModel.playbackController::toggleBluetoothAutoResume,
+                onToggleKeepBackgroundSession = viewModel.playbackController::toggleKeepBackgroundSession,
+                onOpenBatterySettings = viewModel::openBatteryOptimizationSettings,
+                onOpenQueue = {
+                    viewModel.closeNowPlaying()
+                    viewModel.openLibrarySection(LibraryFilter.QUEUE)
+                },
+            )
+        }
+
+        BatchFolderImportDialog(
+            state = batchImportState,
+            onPickFolder = { folderPickerLauncher.launch(null) },
+            onToggleCandidate = viewModel::toggleBatchCandidate,
+            onSelectAll = viewModel::setAllBatchCandidatesSelected,
+            onRemoveCandidate = viewModel::removeBatchCandidate,
+            onConfirmImport = viewModel::confirmBatchFolderImport,
+            onDismiss = viewModel::dismissBatchFolderImport,
+        )
+    }
+}
+
+@Composable
+private fun MainTabOrDetailContent(
+    selectedTab: PodcastTab,
+    themeMode: AppThemeMode,
+    audiobooksState: AudiobooksUiState,
+    libraryFilter: LibraryFilter,
+    localFolderDetailState: LocalFolderDetailUiState,
+    discoverState: DiscoverUiState,
+    subscribedShows: List<com.example.data.model.PodcastShow>,
+    detailState: DetailUiState,
+    inProgressEpisodes: List<EpisodeItem>,
+    queuedEpisodes: List<EpisodeItem>,
+    playbackState: com.example.player.PlaybackUiState,
+    bottomContentPadding: androidx.compose.ui.unit.Dp,
+    viewModel: PodcastViewModel,
+    onOpenBatchImport: () -> Unit,
+    onPlayOrToggle: (EpisodeItem) -> Unit,
+    onResumeFolder: (LocalFolderBook) -> Unit,
+    onResumeMostRecentLocal: () -> Unit,
+    onPlayHighlight: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+) {
+    when {
+        localFolderDetailState.folder != null -> {
+            LocalFolderDetailScreen(
+                state = localFolderDetailState,
+                currentPlayingId = playbackState.currentEpisode?.id,
+                isPlaying = playbackState.isPlaying,
+                onBack = viewModel::closeLocalFolder,
+                onSelectFilter = viewModel::selectFolderDetailFilter,
+                onRescan = viewModel::rescanLocalFolder,
+                onRemove = viewModel::removeLocalFolder,
+                onResumeFolder = onResumeFolder,
+                onPlayOrToggle = onPlayOrToggle,
+                bottomContentPadding = bottomContentPadding,
+            )
+        }
+
+        detailState.show != null -> {
+            PodcastDetailScreen(
+                state = detailState,
+                currentPlayingId = playbackState.currentEpisode?.id,
+                isPlaying = playbackState.isPlaying,
+                onBack = viewModel::closeDetail,
+                onRefresh = viewModel::refreshSelectedShow,
+                onToggleSubscribe = viewModel::toggleSubscription,
+                onPlayOrToggle = onPlayOrToggle,
+                onAddToQueue = viewModel::addToQueue,
+                bottomContentPadding = bottomContentPadding,
+            )
+        }
+
+        else -> {
+            when (selectedTab) {
+                PodcastTab.HOME -> HomeDashboardScreen(
+                    audiobooksState = audiobooksState,
+                    featuredShows = discoverState.featuredShows,
+                    queueCount = queuedEpisodes.size + inProgressEpisodes.size,
+                    currentPlayingId = playbackState.currentEpisode?.id,
+                    isPlaying = playbackState.isPlaying,
+                    onOpenSearch = { viewModel.selectTab(PodcastTab.DISCOVER) },
+                    onOpenSettings = { viewModel.selectTab(PodcastTab.SETTINGS) },
+                    onOpenBatchImport = onOpenBatchImport,
+                    onOpenLibrarySection = viewModel::openLibrarySection,
+                    onResumeMostRecent = onResumeMostRecentLocal,
+                    onPlayHighlight = onPlayHighlight,
+                    onOpenFolder = viewModel::openLocalFolder,
+                    onResumeFolder = onResumeFolder,
+                    onOpenShow = viewModel::openShow,
+                    onDismissStatus = viewModel::clearImportStatusMessage,
+                    onDismissError = viewModel::clearFolderScanError,
+                    bottomContentPadding = bottomContentPadding,
+                )
+
+                PodcastTab.LIBRARY -> LibraryScreen(
+                    localFolders = audiobooksState.folders,
+                    shortTracks = audiobooksState.shortTracks,
+                    subscribedShows = subscribedShows,
+                    inProgressEpisodes = inProgressEpisodes,
+                    queuedEpisodes = queuedEpisodes,
+                    libraryFilter = libraryFilter,
+                    currentPlayingId = playbackState.currentEpisode?.id,
+                    isPlaying = playbackState.isPlaying,
+                    isScanningFolders = audiobooksState.isScanning,
+                    batchProgress = audiobooksState.batchProgress,
+                    importStatusMessage = audiobooksState.importStatusMessage,
+                    scanError = audiobooksState.scanError,
+                    autoMonitorEnabled = audiobooksState.autoMonitorEnabled,
+                    isAutoSyncingFolders = audiobooksState.isAutoSyncing,
+                    onSelectFilter = viewModel::selectLibraryFilter,
+                    onOpenBatchImport = onOpenBatchImport,
+                    onOpenFolder = viewModel::openLocalFolder,
+                    onResumeFolder = onResumeFolder,
+                    onPlayOrToggleEpisode = onPlayOrToggle,
+                    onRemoveFromQueue = viewModel::removeFromQueue,
+                    onToggleAutoMonitor = viewModel::setAutoMonitorFoldersEnabled,
+                    onRescanAllFolders = viewModel::rescanAllLocalFoldersNow,
+                    onDismissImportStatus = viewModel::clearImportStatusMessage,
+                    onDismissScanError = viewModel::clearFolderScanError,
+                    onOpenShow = viewModel::openShow,
+                    onToggleSubscribe = viewModel::toggleSubscription,
+                    onGoDiscover = { viewModel.selectTab(PodcastTab.DISCOVER) },
+                    bottomContentPadding = bottomContentPadding,
+                )
+
+                PodcastTab.DISCOVER -> DiscoverScreen(
+                    state = discoverState,
+                    localFolders = audiobooksState.folders,
+                    onSearchQueryChange = viewModel::onSearchQueryChange,
+                    onSubmitSearch = viewModel::submitSearch,
+                    onSelectGenre = viewModel::selectGenre,
+                    onOpenShow = viewModel::openShow,
+                    onOpenLocalFolder = viewModel::openLocalFolder,
+                    onResumeLocalFolder = onResumeFolder,
+                    onToggleSubscribe = viewModel::toggleSubscription,
+                    onPlayHighlight = onPlayHighlight,
+                    onOpenAddRss = viewModel::openAddRssDialog,
+                    onDismissAddRss = viewModel::dismissAddRssDialog,
+                    onConfirmAddRss = viewModel::addRssFeed,
+                    bottomContentPadding = bottomContentPadding,
+                )
+
+                PodcastTab.SETTINGS -> SettingsScreen(
+                    themeMode = themeMode,
+                    autoMonitorEnabled = audiobooksState.autoMonitorEnabled,
+                    isAutoSyncing = audiobooksState.isAutoSyncing,
+                    isBatchScanning = audiobooksState.isScanning,
+                    keepBackgroundSessionEnabled = playbackState.keepBackgroundSessionEnabled,
+                    isBatteryOptimizationIgnored = playbackState.isBatteryOptimizationIgnored,
+                    bluetoothAutoResumeEnabled = playbackState.bluetoothAutoResumeEnabled,
+                    onSelectThemeMode = viewModel::setThemeMode,
+                    onToggleAutoMonitor = viewModel::setAutoMonitorFoldersEnabled,
+                    onRescanAllFolders = viewModel::rescanAllLocalFoldersNow,
+                    onOpenBatchImport = onOpenBatchImport,
+                    onOpenQueue = { viewModel.openLibrarySection(LibraryFilter.QUEUE) },
+                    onToggleKeepBackgroundSession = viewModel.playbackController::toggleKeepBackgroundSession,
+                    onOpenBatterySettings = viewModel::openBatteryOptimizationSettings,
+                    onToggleBluetoothAutoResume = viewModel.playbackController::toggleBluetoothAutoResume,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    bottomContentPadding = bottomContentPadding,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabIcon(tab: PodcastTab, selected: Boolean) {
+    val vector = when (tab) {
+        PodcastTab.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
+        PodcastTab.LIBRARY -> if (selected) Icons.Rounded.MenuBook else Icons.Outlined.MenuBook
+        PodcastTab.DISCOVER -> if (selected) Icons.Rounded.Search else Icons.Outlined.Search
+        PodcastTab.SETTINGS -> if (selected) Icons.Rounded.Settings else Icons.Outlined.Settings
+    }
+    Icon(imageVector = vector, contentDescription = null)
+}
+
+@Composable
+private fun tabLabel(tab: PodcastTab): String = when (tab) {
+    PodcastTab.HOME -> stringResource(R.string.tab_home)
+    PodcastTab.LIBRARY -> stringResource(R.string.tab_library)
+    PodcastTab.DISCOVER -> stringResource(R.string.tab_discover)
+    PodcastTab.SETTINGS -> stringResource(R.string.tab_settings)
+}
