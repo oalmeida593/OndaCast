@@ -96,7 +96,7 @@ fun OndaCastApp(
     val detailState by viewModel.detailState.collectAsStateWithLifecycle()
     val inProgressEpisodes by viewModel.inProgressEpisodes.collectAsStateWithLifecycle()
     val queuedEpisodes by viewModel.queuedEpisodes.collectAsStateWithLifecycle()
-    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val playbackOverview by viewModel.playbackController.playbackOverviewState.collectAsStateWithLifecycle()
     val isNowPlayingOpen by viewModel.isNowPlayingOpen.collectAsStateWithLifecycle()
     val isLyricsOpen by viewModel.isLyricsOpen.collectAsStateWithLifecycle()
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
@@ -139,8 +139,8 @@ fun OndaCastApp(
         }
     }
 
-    LaunchedEffect(playbackState.errorMessage) {
-        val error = playbackState.errorMessage
+    LaunchedEffect(playbackOverview.errorMessage) {
+        val error = playbackOverview.errorMessage
         if (error != null) {
             snackbarHostState.showSnackbar(error)
             viewModel.playbackController.clearError()
@@ -183,7 +183,7 @@ fun OndaCastApp(
     }
     val openBatchImport: () -> Unit = remember(viewModel) { viewModel::openBatchFolderImport }
 
-    val hasMiniPlayer = playbackState.currentEpisode != null
+    val hasMiniPlayer = playbackOverview.currentEpisode != null
 
     Box(
         modifier = modifier
@@ -275,11 +275,11 @@ fun OndaCastApp(
                                         detailState = detailState,
                                         inProgressEpisodes = inProgressEpisodes,
                                         queuedEpisodes = queuedEpisodes,
-                                        currentPlayingId = playbackState.currentEpisode?.id,
-                                        isPlaying = playbackState.isPlaying,
-                                        keepBackgroundSessionEnabled = playbackState.keepBackgroundSessionEnabled,
-                                        isBatteryOptimizationIgnored = playbackState.isBatteryOptimizationIgnored,
-                                        bluetoothAutoResumeEnabled = playbackState.bluetoothAutoResumeEnabled,
+                                        currentPlayingId = playbackOverview.currentEpisode?.id,
+                                        isPlaying = playbackOverview.isPlaying,
+                                        keepBackgroundSessionEnabled = playbackOverview.keepBackgroundSessionEnabled,
+                                        isBatteryOptimizationIgnored = playbackOverview.isBatteryOptimizationIgnored,
+                                        bluetoothAutoResumeEnabled = playbackOverview.bluetoothAutoResumeEnabled,
                                         coverDownloadState = coverDownloadState,
                                         localLongTracks = localLongTracks,
                                         playlists = playlists,
@@ -374,11 +374,11 @@ fun OndaCastApp(
                             detailState = detailState,
                             inProgressEpisodes = inProgressEpisodes,
                             queuedEpisodes = queuedEpisodes,
-                            currentPlayingId = playbackState.currentEpisode?.id,
-                            isPlaying = playbackState.isPlaying,
-                            keepBackgroundSessionEnabled = playbackState.keepBackgroundSessionEnabled,
-                            isBatteryOptimizationIgnored = playbackState.isBatteryOptimizationIgnored,
-                            bluetoothAutoResumeEnabled = playbackState.bluetoothAutoResumeEnabled,
+                            currentPlayingId = playbackOverview.currentEpisode?.id,
+                            isPlaying = playbackOverview.isPlaying,
+                            keepBackgroundSessionEnabled = playbackOverview.keepBackgroundSessionEnabled,
+                            isBatteryOptimizationIgnored = playbackOverview.isBatteryOptimizationIgnored,
+                            bluetoothAutoResumeEnabled = playbackOverview.bluetoothAutoResumeEnabled,
                             coverDownloadState = coverDownloadState,
                             localLongTracks = localLongTracks,
                             playlists = playlists,
@@ -403,11 +403,11 @@ fun OndaCastApp(
         }
 
         AnimatedVisibility(
-            visible = isNowPlayingOpen && playbackState.currentEpisode != null,
+            visible = isNowPlayingOpen && playbackOverview.currentEpisode != null,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         ) {
-            val currentEp = playbackState.currentEpisode
+            val currentEp = playbackOverview.currentEpisode
             val isCurrentFav = currentEp != null && favoriteEpisodes.any { it.id == currentEp.id }
             PlaybackProgressNowPlaying(
                 viewModel = viewModel,
@@ -420,12 +420,12 @@ fun OndaCastApp(
                 onSkipBackward = { viewModel.playbackController.skipBackward() },
                 onSkipForward = { viewModel.playbackController.skipForward() },
                 onCycleSpeed = {
-                    val idx = speedOptions.indexOf(playbackState.playbackSpeed)
+                    val idx = speedOptions.indexOf(playbackOverview.playbackSpeed)
                     val next = speedOptions[(idx + 1) % speedOptions.size]
                     viewModel.playbackController.setPlaybackSpeed(next)
                 },
                 onCycleSleepTimer = {
-                    val idx = sleepTimerOptions.indexOf(playbackState.sleepTimerMinutes)
+                    val idx = sleepTimerOptions.indexOf(playbackOverview.sleepTimerMinutes)
                     val next = sleepTimerOptions[(idx + 1) % sleepTimerOptions.size]
                     viewModel.playbackController.setSleepTimer(next)
                 },
@@ -444,11 +444,11 @@ fun OndaCastApp(
         }
 
         AnimatedVisibility(
-            visible = isLyricsOpen && playbackState.currentEpisode != null,
+            visible = isLyricsOpen && playbackOverview.currentEpisode != null,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         ) {
-            val lyricsEpisode = playbackState.currentEpisode
+            val lyricsEpisode = playbackOverview.currentEpisode
             if (lyricsEpisode != null) {
                 PlaybackProgressLyrics(
                     viewModel = viewModel,
