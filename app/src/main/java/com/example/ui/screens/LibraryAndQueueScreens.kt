@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -140,8 +141,13 @@ fun LibraryScreen(
     // Deduplica uma vez por lista nova, e não a cada recomposição/rolagem.
     val dedupedShortTracks = remember(shortTracks) { shortTracks.dedupeLocalTracks() }
     val dedupedLongTracks = remember(localLongTracks) { localLongTracks.dedupeLocalTracks() }
+    val audiobookFolders = remember(localFolders) {
+        localFolders.filter { it.audiobookTrackCount > 0 }
+    }
+    val listState = rememberLazyListState()
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 12.dp,
@@ -293,7 +299,6 @@ fun LibraryScreen(
 
         when (libraryFilter) {
             LibraryFilter.AUDIOBOOKS -> {
-                val audiobookFolders = localFolders.filter { it.audiobookTrackCount > 0 }
                 if (audiobookFolders.isNotEmpty()) {
                     item(key = "library_folder_auto_monitor") {
                         FolderAutoMonitorCard(
