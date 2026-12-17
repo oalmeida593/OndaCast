@@ -503,6 +503,7 @@ private fun ResumeAudiobookHeroCard(
                     contentDescription = track.podcastTitle,
                     cornerRadius = 16.dp,
                     modifier = Modifier.size(72.dp),
+                targetSizePx = 256,
                 )
 
                 Column(
@@ -599,6 +600,7 @@ fun LocalFolderCard(
                 contentDescription = folder.title,
                 cornerRadius = 14.dp,
                 modifier = Modifier.size(72.dp),
+            targetSizePx = 256,
             )
 
             Column(

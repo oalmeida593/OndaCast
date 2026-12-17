@@ -31,6 +31,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -159,46 +160,46 @@ class PodcastRepository(
     )
 
     fun observeSubscribedShows(): Flow<List<PodcastShow>> =
-        dao.observeSubscribedPodcasts().map { list -> list.map { it.toDomain() } }
+        dao.observeSubscribedPodcasts().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeEpisodes(feedUrl: String): Flow<List<EpisodeItem>> =
-        dao.observeEpisodesForFeed(feedUrl).map { list -> list.map { it.toDomain() } }
+        dao.observeEpisodesForFeed(feedUrl).map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeInProgressEpisodes(): Flow<List<EpisodeItem>> =
-        dao.observeInProgressEpisodes().map { list -> list.map { it.toDomain() } }
+        dao.observeInProgressEpisodes().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeQueuedEpisodes(): Flow<List<EpisodeItem>> =
-        dao.observeQueuedEpisodes().map { list -> list.map { it.toDomain() } }
+        dao.observeQueuedEpisodes().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeLocalFolders(): Flow<List<LocalFolderBook>> =
-        dao.observeLocalFolders().map { list -> list.map { it.toDomain() } }
+        dao.observeLocalFolders().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeMostRecentLocalAudiobookTrack(): Flow<EpisodeItem?> =
-        dao.observeMostRecentLocalAudiobookTrack().map { it?.toDomain() }
+        dao.observeMostRecentLocalAudiobookTrack().map { it?.toDomain() }.flowOn(Dispatchers.Default)
 
     fun observeAllLocalShortTracks(): Flow<List<EpisodeItem>> =
-        dao.observeAllLocalShortTracks().map { list -> list.map { it.toDomain() } }
+        dao.observeAllLocalShortTracks().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeAllLocalLongTracks(): Flow<List<EpisodeItem>> =
-        dao.observeAllLocalLongTracks().map { list -> list.map { it.toDomain() } }
+        dao.observeAllLocalLongTracks().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeAllLocalTracks(): Flow<List<EpisodeItem>> =
-        dao.observeAllLocalTracks().map { list -> list.map { it.toDomain() } }
+        dao.observeAllLocalTracks().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeFavoriteEpisodes(): Flow<List<EpisodeItem>> =
-        dao.observeFavoriteEpisodes().map { list -> list.map { it.toDomain() } }
+        dao.observeFavoriteEpisodes().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeFavoritePodcasts(): Flow<List<PodcastShow>> =
-        dao.observeFavoritePodcasts().map { list -> list.map { it.toDomain() } }
+        dao.observeFavoritePodcasts().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observeFavoriteFolders(): Flow<List<LocalFolderBook>> =
-        dao.observeFavoriteFolders().map { list -> list.map { it.toDomain() } }
+        dao.observeFavoriteFolders().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observePlaylists(): Flow<List<PlaylistItem>> =
-        dao.observePlaylists().map { list -> list.map { it.toDomain() } }
+        dao.observePlaylists().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     fun observePlaylistTracks(playlistId: String): Flow<List<EpisodeItem>> =
-        dao.observeTracksForPlaylist(playlistId).map { list -> list.map { it.toDomain() } }
+        dao.observeTracksForPlaylist(playlistId).map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     suspend fun getTracksForPlaylist(playlistId: String): List<EpisodeItem> =
         dao.getTracksForPlaylist(playlistId).map { it.toDomain() }

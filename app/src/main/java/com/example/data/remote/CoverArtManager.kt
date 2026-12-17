@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import android.content.Context
 import android.net.Uri
+import com.example.data.CoverImageOptimizer
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -375,7 +376,10 @@ class CoverArtManager(
                     return@withContext null
                 }
 
-                val ext = when {
+                // Guarda leve e menor (max 512px, WebP q80), nao o original.
+                val optimized = CoverImageOptimizer.optimize(bytes)
+                val savedBytes = optimized?.bytes ?: bytes
+                val ext = optimized?.extension ?: when {
                     contentType.contains("png") || isPng(bytes) -> "png"
                     contentType.contains("webp") || isWebp(bytes) -> "webp"
                     else -> "jpg"
@@ -388,7 +392,7 @@ class CoverArtManager(
                     }
                 }
                 val outFile = File(coverDir, "auto_${sha256Short(cacheKey)}.$ext")
-                outFile.writeBytes(bytes)
+                outFile.writeBytes(savedBytes)
                 // Append cache-busting query? File URI works directly; add timestamp only in memory if needed,
                 // wait: Android Uri.fromFile gives clean file:///... path which Coil & Media3 load reliably.
                 Uri.fromFile(outFile).toString()
@@ -406,14 +410,16 @@ class CoverArtManager(
             val bytes = appContext.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
                 ?: return@withContext null
             if (!isValidImagePayload(bytes, "image/jpeg")) return@withContext null
-            val ext = when {
+            val optimized = CoverImageOptimizer.optimize(bytes)
+            val savedBytes = optimized?.bytes ?: bytes
+            val ext = optimized?.extension ?: when {
                 isPng(bytes) -> "png"
                 isWebp(bytes) -> "webp"
                 else -> "jpg"
             }
             val coverDir = File(appContext.filesDir, "book_covers").apply { mkdirs() }
             val outFile = File(coverDir, "custom_${sha256Short(cacheKey)}_${System.currentTimeMillis()}.$ext")
-            outFile.writeBytes(bytes)
+            outFile.writeBytes(savedBytes)
             Uri.fromFile(outFile).toString()
         } catch (_: Exception) {
             null
@@ -560,8 +566,8 @@ class CoverArtManager(
         return try {
             val albumRes = deezerApi.searchAlbums(query = query, limit = 8)
             val fromAlbums = albumRes.data.mapNotNull { album ->
-                val big = album.coverXl?.takeIf { it.isNotBlank() }
-                    ?: album.coverBig?.takeIf { it.isNotBlank() }
+                val big = album.coverBig?.takeIf { it.isNotBlank() }
+                    ?: album.coverXl?.takeIf { it.isNotBlank() }
                     ?: album.coverMedium?.takeIf { it.isNotBlank() }
                     ?: return@mapNotNull null
                 CoverArtCandidate(
@@ -577,8 +583,8 @@ class CoverArtManager(
             val trackRes = deezerApi.searchTracks(query = query, limit = 8)
             trackRes.data.mapNotNull { track ->
                 val album = track.album ?: return@mapNotNull null
-                val big = album.coverXl?.takeIf { it.isNotBlank() }
-                    ?: album.coverBig?.takeIf { it.isNotBlank() }
+                val big = album.coverBig?.takeIf { it.isNotBlank() }
+                    ?: album.coverXl?.takeIf { it.isNotBlank() }
                     ?: album.coverMedium?.takeIf { it.isNotBlank() }
                     ?: return@mapNotNull null
                 CoverArtCandidate(
@@ -650,7 +656,7 @@ class CoverArtManager(
         internal fun upgradeItunesArtworkUrl(url: String): String {
             val https = upgradeToHttps(url)
             return https
-                .replace(Regex("/\\d+x\\d+bb\\.(jpg|png|webp)", RegexOption.IGNORE_CASE), "/600x600bb.$1")
+                .replace(Regex("/\\d+x\\d+bb\\.(jpg|png|webp)", RegexOption.IGNORE_CASE), "/512x512bb.$1")
         }
 
         internal fun upgradeGoogleBooksUrl(url: String): String {

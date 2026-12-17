@@ -29,7 +29,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -458,7 +460,10 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             missingCount = missingFolders + missingTracks + missingPodcasts,
             statusMessage = statusMsg,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoverDownloadUiState())
+        // isCoverMissing le arquivo (exists/length) para cada faixa:
+        // fora da thread principal para nao travar a rolagem.
+    }.flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoverDownloadUiState())
 
     init {
         playbackController.connect()
@@ -1590,6 +1595,6 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     }
 
     companion object {
-        private const val AUTO_SYNC_COOLDOWN_MS = 20_000L
+        private const val AUTO_SYNC_COOLDOWN_MS = 300_000L // 5 min: rescan automatico a cada 20s travava o app
     }
 }

@@ -187,6 +187,7 @@ private fun PlaylistSummaryCard(
                 contentDescription = playlist.name,
                 cornerRadius = 14.dp,
                 modifier = Modifier.size(64.dp),
+            targetSizePx = 224,
             )
 
             Column(
@@ -462,6 +463,7 @@ fun PlaylistDetailScreen(
                             contentDescription = playlist.name,
                             cornerRadius = 18.dp,
                             modifier = Modifier.size(84.dp),
+                        targetSizePx = 288,
                         )
                         Column(
                             modifier = Modifier.weight(1f),

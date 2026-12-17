@@ -425,6 +425,7 @@ fun PodcastShowCard(
                 contentDescription = show.title,
                 cornerRadius = 14.dp,
                 modifier = Modifier.size(72.dp),
+            targetSizePx = 256,
             )
 
             Column(

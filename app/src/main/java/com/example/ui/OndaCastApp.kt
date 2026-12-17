@@ -143,15 +143,40 @@ fun OndaCastApp(
     }
 
 
-    val playEpisodeWithPermission: (EpisodeItem) -> Unit = { episode ->
-        onRequestNotificationPermission()
-        viewModel.playOrToggleEpisode(episode)
+    // Lambdas lembradas: recriar a cada recomposicao (ex.: tick de posicao
+    // do player) impede o Compose de pular a tela e trava a rolagem.
+    val playEpisodeWithPermission: (EpisodeItem) -> Unit = remember(viewModel, onRequestNotificationPermission) {
+        { episode ->
+            onRequestNotificationPermission()
+            viewModel.playOrToggleEpisode(episode)
+        }
     }
 
-    val resumeFolderWithPermission: (LocalFolderBook) -> Unit = { folder ->
-        onRequestNotificationPermission()
-        viewModel.resumeLocalFolder(folder)
+    val resumeFolderWithPermission: (LocalFolderBook) -> Unit = remember(viewModel, onRequestNotificationPermission) {
+        { folder ->
+            onRequestNotificationPermission()
+            viewModel.resumeLocalFolder(folder)
+        }
     }
+    val resumeMostRecentWithPermission: () -> Unit = remember(viewModel, onRequestNotificationPermission) {
+        {
+            onRequestNotificationPermission()
+            viewModel.resumeMostRecentLocalTrack()
+        }
+    }
+    val playHighlightWithPermission: () -> Unit = remember(viewModel, onRequestNotificationPermission) {
+        {
+            onRequestNotificationPermission()
+            viewModel.playFeaturedHighlight()
+        }
+    }
+    val playPlaylistWithPermission: (PlaylistItem) -> Unit = remember(viewModel, onRequestNotificationPermission) {
+        { pl ->
+            onRequestNotificationPermission()
+            viewModel.playPlaylist(pl)
+        }
+    }
+    val openBatchImport: () -> Unit = remember(viewModel) { viewModel::openBatchFolderImport }
 
     val hasMiniPlayer = playbackState.currentEpisode != null
 
@@ -229,7 +254,11 @@ fun OndaCastApp(
                                         detailState = detailState,
                                         inProgressEpisodes = inProgressEpisodes,
                                         queuedEpisodes = queuedEpisodes,
-                                        playbackState = playbackState,
+                                        currentPlayingId = playbackState.currentEpisode?.id,
+                                        isPlaying = playbackState.isPlaying,
+                                        keepBackgroundSessionEnabled = playbackState.keepBackgroundSessionEnabled,
+                                        isBatteryOptimizationIgnored = playbackState.isBatteryOptimizationIgnored,
+                                        bluetoothAutoResumeEnabled = playbackState.bluetoothAutoResumeEnabled,
                                         coverDownloadState = coverDownloadState,
                                         localLongTracks = localLongTracks,
                                         playlists = playlists,
@@ -240,27 +269,18 @@ fun OndaCastApp(
                                         organizerState = organizerState,
                                         bottomContentPadding = if (hasMiniPlayer) 88.dp else 12.dp,
                                         viewModel = viewModel,
-                                        onOpenBatchImport = viewModel::openBatchFolderImport,
+                                        onOpenBatchImport = openBatchImport,
                                         onPlayOrToggle = playEpisodeWithPermission,
                                         onResumeFolder = resumeFolderWithPermission,
-                                        onResumeMostRecentLocal = {
-                                            onRequestNotificationPermission()
-                                            viewModel.resumeMostRecentLocalTrack()
-                                        },
-                                        onPlayHighlight = {
-                                            onRequestNotificationPermission()
-                                            viewModel.playFeaturedHighlight()
-                                        },
-                                        onPlayPlaylist = { pl ->
-                                            onRequestNotificationPermission()
-                                            viewModel.playPlaylist(pl)
-                                        },
+                                        onResumeMostRecentLocal = resumeMostRecentWithPermission,
+                                        onPlayHighlight = playHighlightWithPermission,
+                                        onPlayPlaylist = playPlaylistWithPermission,
                                         onRequestNotificationPermission = onRequestNotificationPermission,
                                     )
                                 }
                                 if (hasMiniPlayer) {
                                     MiniPlayerBar(
-                                        playbackState = playbackState,
+                                    playbackState = playbackState,
                                         onOpenNowPlaying = viewModel::openNowPlaying,
                                         onTogglePlayPause = {
                                             onRequestNotificationPermission()
@@ -333,7 +353,11 @@ fun OndaCastApp(
                             detailState = detailState,
                             inProgressEpisodes = inProgressEpisodes,
                             queuedEpisodes = queuedEpisodes,
-                            playbackState = playbackState,
+                            currentPlayingId = playbackState.currentEpisode?.id,
+                            isPlaying = playbackState.isPlaying,
+                            keepBackgroundSessionEnabled = playbackState.keepBackgroundSessionEnabled,
+                            isBatteryOptimizationIgnored = playbackState.isBatteryOptimizationIgnored,
+                            bluetoothAutoResumeEnabled = playbackState.bluetoothAutoResumeEnabled,
                             coverDownloadState = coverDownloadState,
                             localLongTracks = localLongTracks,
                             playlists = playlists,
@@ -344,21 +368,12 @@ fun OndaCastApp(
                             organizerState = organizerState,
                             bottomContentPadding = 8.dp,
                             viewModel = viewModel,
-                            onOpenBatchImport = viewModel::openBatchFolderImport,
+                            onOpenBatchImport = openBatchImport,
                             onPlayOrToggle = playEpisodeWithPermission,
                             onResumeFolder = resumeFolderWithPermission,
-                            onResumeMostRecentLocal = {
-                                onRequestNotificationPermission()
-                                viewModel.resumeMostRecentLocalTrack()
-                            },
-                            onPlayHighlight = {
-                                onRequestNotificationPermission()
-                                viewModel.playFeaturedHighlight()
-                            },
-                            onPlayPlaylist = { pl ->
-                                onRequestNotificationPermission()
-                                viewModel.playPlaylist(pl)
-                            },
+                            onResumeMostRecentLocal = resumeMostRecentWithPermission,
+                            onPlayHighlight = playHighlightWithPermission,
+                            onPlayPlaylist = playPlaylistWithPermission,
                             onRequestNotificationPermission = onRequestNotificationPermission,
                         )
                     }
@@ -452,7 +467,13 @@ private fun MainTabOrDetailContent(
     detailState: DetailUiState,
     inProgressEpisodes: List<EpisodeItem>,
     queuedEpisodes: List<EpisodeItem>,
-    playbackState: com.example.player.PlaybackUiState,
+    // So primitivos estaveis do player: passar o PlaybackUiState inteiro
+    // fazia a tela recompor a cada tick de posicao enquanto tocava.
+    currentPlayingId: String?,
+    isPlaying: Boolean,
+    keepBackgroundSessionEnabled: Boolean,
+    isBatteryOptimizationIgnored: Boolean,
+    bluetoothAutoResumeEnabled: Boolean,
     coverDownloadState: CoverDownloadUiState,
     localLongTracks: List<EpisodeItem>,
     playlists: List<PlaylistItem>,
@@ -475,8 +496,8 @@ private fun MainTabOrDetailContent(
         organizerState.isOpen -> {
             OrganizerScreen(
                 state = organizerState,
-                currentPlayingId = playbackState.currentEpisode?.id,
-                isPlaying = playbackState.isPlaying,
+                currentPlayingId = currentPlayingId,
+                isPlaying = isPlaying,
                 onBack = viewModel::closeOrganizer,
                 onScanDevice = {
                     onRequestNotificationPermission()
@@ -504,8 +525,8 @@ private fun MainTabOrDetailContent(
         playlistDetailState.playlist != null -> {
             PlaylistDetailScreen(
                 state = playlistDetailState,
-                currentPlayingId = playbackState.currentEpisode?.id,
-                isPlaying = playbackState.isPlaying,
+                currentPlayingId = currentPlayingId,
+                isPlaying = isPlaying,
                 onBack = viewModel::closePlaylist,
                 onPlayAll = onPlayPlaylist,
                 onRenamePlaylist = viewModel::renamePlaylist,
@@ -520,8 +541,8 @@ private fun MainTabOrDetailContent(
         localFolderDetailState.folder != null -> {
             LocalFolderDetailScreen(
                 state = localFolderDetailState,
-                currentPlayingId = playbackState.currentEpisode?.id,
-                isPlaying = playbackState.isPlaying,
+                currentPlayingId = currentPlayingId,
+                isPlaying = isPlaying,
                 onBack = viewModel::closeLocalFolder,
                 onSelectFilter = viewModel::selectFolderDetailFilter,
                 onEditCover = viewModel::openCoverPickerForFolder,
@@ -539,8 +560,8 @@ private fun MainTabOrDetailContent(
         detailState.show != null -> {
             PodcastDetailScreen(
                 state = detailState,
-                currentPlayingId = playbackState.currentEpisode?.id,
-                isPlaying = playbackState.isPlaying,
+                currentPlayingId = currentPlayingId,
+                isPlaying = isPlaying,
                 onBack = viewModel::closeDetail,
                 onRefresh = viewModel::refreshSelectedShow,
                 onEditCover = viewModel::openCoverPickerForPodcast,
@@ -563,8 +584,8 @@ private fun MainTabOrDetailContent(
                     playlistsCount = playlists.size,
                     favoritesCount = favoriteEpisodes.size + favoriteFolders.size + favoritePodcasts.size,
                     queueCount = queuedEpisodes.size + inProgressEpisodes.size,
-                    currentPlayingId = playbackState.currentEpisode?.id,
-                    isPlaying = playbackState.isPlaying,
+                    currentPlayingId = currentPlayingId,
+                    isPlaying = isPlaying,
                     onOpenSearch = { viewModel.selectTab(PodcastTab.DISCOVER) },
                     onOpenSettings = { viewModel.selectTab(PodcastTab.SETTINGS) },
                     onOpenOrganizer = viewModel::openOrganizer,
@@ -592,8 +613,8 @@ private fun MainTabOrDetailContent(
                     inProgressEpisodes = inProgressEpisodes,
                     queuedEpisodes = queuedEpisodes,
                     libraryFilter = libraryFilter,
-                    currentPlayingId = playbackState.currentEpisode?.id,
-                    isPlaying = playbackState.isPlaying,
+                    currentPlayingId = currentPlayingId,
+                    isPlaying = isPlaying,
                     isScanningFolders = audiobooksState.isScanning,
                     batchProgress = audiobooksState.batchProgress,
                     importStatusMessage = audiobooksState.importStatusMessage,
@@ -646,9 +667,9 @@ private fun MainTabOrDetailContent(
                     isAutoSyncing = audiobooksState.isAutoSyncing,
                     isBatchScanning = audiobooksState.isScanning,
                     coverDownloadState = coverDownloadState,
-                    keepBackgroundSessionEnabled = playbackState.keepBackgroundSessionEnabled,
-                    isBatteryOptimizationIgnored = playbackState.isBatteryOptimizationIgnored,
-                    bluetoothAutoResumeEnabled = playbackState.bluetoothAutoResumeEnabled,
+                    keepBackgroundSessionEnabled = keepBackgroundSessionEnabled,
+                    isBatteryOptimizationIgnored = isBatteryOptimizationIgnored,
+                    bluetoothAutoResumeEnabled = bluetoothAutoResumeEnabled,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onToggleAutoMonitor = viewModel::setAutoMonitorFoldersEnabled,
                     onToggleAutoCoverDownload = viewModel::setAutoCoverDownloadEnabled,

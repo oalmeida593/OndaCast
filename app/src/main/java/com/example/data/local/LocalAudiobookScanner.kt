@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.example.data.CoverImageOptimizer
 import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
 import com.example.data.model.SHORT_AUDIO_THRESHOLD_MS
@@ -365,8 +366,10 @@ class LocalAudiobookScanner(
                     } else {
                         sha256Short(treeKey)
                     }
-                    val coverFile = File(coverDir, "$fileKey.jpg")
-                    coverFile.writeBytes(artBytes)
+                    // Capa embutida guardada leve e menor (max 512px, WebP q80).
+                    val optimized = CoverImageOptimizer.optimize(artBytes)
+                    val coverFile = File(coverDir, "$fileKey.${optimized?.extension ?: "jpg"}")
+                    coverFile.writeBytes(optimized?.bytes ?: artBytes)
                     coverFileUri = Uri.fromFile(coverFile).toString()
                 }
             }

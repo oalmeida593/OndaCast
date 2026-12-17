@@ -64,7 +64,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.MissingCoverDownloadProgress
 import com.example.data.remote.CoverArtCandidate
@@ -343,8 +345,15 @@ private fun CoverCandidateTile(
                     .aspectRatio(1f)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
+                val coverContext = LocalContext.current
                 AsyncImage(
-                    model = candidate.thumbnailUrl,
+                    model = ImageRequest.Builder(coverContext)
+                        .data(candidate.thumbnailUrl)
+                        .size(384)
+                        .memoryCacheKey("${candidate.thumbnailUrl}@384")
+                        .diskCacheKey("${candidate.thumbnailUrl}@384")
+                        .crossfade(false)
+                        .build(),
                     contentDescription = candidate.title,
                     contentScale = ContentScale.Crop,
                     placeholder = painterResource(id = R.drawable.img_podcast_studio_1797188983461),

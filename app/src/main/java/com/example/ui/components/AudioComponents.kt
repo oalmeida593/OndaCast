@@ -98,7 +98,7 @@ fun PodcastArtwork(
     cornerRadius: Dp = 14.dp,
     // Capas nas listas são miniaturas: decodificar no tamanho exibido
     // (e não na resolução original da capa) deixa a rolagem bem mais leve.
-    targetSizePx: Int = 768,
+    targetSizePx: Int = 384,
 ) {
     Surface(
         modifier = modifier.clip(RoundedCornerShape(cornerRadius)),
@@ -122,7 +122,11 @@ fun PodcastArtwork(
             val request = remember(url, targetSizePx) {
                 ImageRequest.Builder(context)
                     .data(url)
+                    // Miniatura decodificada no tamanho exibido, com cache
+                    // de memoria/disco do Coil por URL+tamanho.
                     .size(targetSizePx)
+                    .memoryCacheKey("$url@$targetSizePx")
+                    .diskCacheKey("$url@$targetSizePx")
                     .crossfade(false)
                     .build()
             }
@@ -448,6 +452,7 @@ fun NowPlayingSheet(
                             .widthIn(max = 286.dp)
                             .fillMaxWidth(0.78f)
                             .aspectRatio(1f),
+                        targetSizePx = 640,
                     )
                 }
 

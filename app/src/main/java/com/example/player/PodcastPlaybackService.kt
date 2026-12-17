@@ -178,7 +178,7 @@ class PodcastPlaybackService : MediaSessionService() {
         if (serviceProgressJob?.isActive == true) return
         serviceProgressJob = serviceScope.launch {
             while (isActive) {
-                delay(4_000L)
+                delay(15_000L)
                 val player = mediaSession?.player
                 if (player != null && player.isPlaying && !PlaybackController.hasActiveUiClient()) {
                     persistCurrentPlayerProgress(completed = false)

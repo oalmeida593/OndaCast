@@ -766,6 +766,7 @@ private fun OrganizerTrackRow(
                 contentDescription = track.title,
                 cornerRadius = 10.dp,
                 modifier = Modifier.size(44.dp),
+            targetSizePx = 160,
             )
 
             Column(

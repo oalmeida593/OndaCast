@@ -557,6 +557,7 @@ private fun FeaturedListenCard(
                     contentDescription = title,
                     cornerRadius = 16.dp,
                     modifier = Modifier.size(106.dp),
+                targetSizePx = 384,
                 )
 
                 Column(
@@ -701,6 +702,7 @@ private fun CompactSquareCoverCard(
             contentDescription = title,
             cornerRadius = 16.dp,
             modifier = Modifier.size(114.dp),
+        targetSizePx = 384,
         )
         Text(
             text = title,

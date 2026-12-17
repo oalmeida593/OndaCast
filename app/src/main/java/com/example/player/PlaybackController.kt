@@ -370,20 +370,35 @@ class PlaybackController(
                     val pos = controller.currentPosition.coerceAtLeast(0L)
                     val dur = controller.duration.takeIf { it > 0L }
                         ?: _playbackState.value.durationMs
-                    _playbackState.update {
-                        it.copy(
-                            positionMs = pos,
-                            durationMs = dur,
-                            isPlaying = controller.isPlaying,
-                        )
+                    // So emite estado novo quando o segundo muda (ou play/pause/
+                    // duracao): emitir a cada tick recompoe a tela inteira e
+                    // trava a rolagem da Biblioteca enquanto toca.
+                    val current = _playbackState.value
+                    if (pos / 1000L != current.positionMs / 1000L ||
+                        dur != current.durationMs ||
+                        controller.isPlaying != current.isPlaying
+                    ) {
+                        _playbackState.update {
+                            it.copy(
+                                positionMs = pos,
+                                durationMs = dur,
+                                isPlaying = controller.isPlaying,
+                            )
+                        }
                     }
+                    // Salvar progresso escreve no banco e faz todas as listas
+                    // observadas emitirem de novo. A cada 15s basta para
+                    // retomar; audio curto nem salva posicao.
                     val now = System.currentTimeMillis()
-                    if (controller.isPlaying && now - lastSavedAtMs > 2_000L) {
+                    if (controller.isPlaying &&
+                        _playbackState.value.currentEpisode?.savesPlaybackPosition == true &&
+                        now - lastSavedAtMs > 15_000L
+                    ) {
                         lastSavedAtMs = now
                         persistCurrentProgress(completed = false)
                     }
                 }
-                delay(500L)
+                delay(1000L)
             }
         }
     }
