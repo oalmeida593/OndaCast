@@ -1105,6 +1105,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         coverDownloadJob = viewModelScope.launch {
             _isDownloadingCovers.value = true
             _coverDownloadProgress.value = null
+            _coverStatusMessage.value = null
             try {
                 val result = repository.downloadMissingCovers { progress ->
                     _coverDownloadProgress.value = progress
@@ -1117,17 +1118,17 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                         "${result.downloadedCount} capas baixadas automaticamente."
                     }
                     _coverStatusMessage.value = msg
-                    if (showNoChangeNotice) {
-                        _importStatusMessage.value = msg
-                    }
                 } else if (showNoChangeNotice) {
                     val msg = if (result.totalChecked == 0) {
                         "Todas as capas já estão preenchidas."
                     } else {
-                        "Nenhuma nova capa encontrada para os ${result.totalChecked} itens faltantes."
+                        if (result.totalChecked == 1) {
+                            "Nenhuma nova capa encontrada para o 1 item faltante."
+                        } else {
+                            "Nenhuma nova capa encontrada para os ${result.totalChecked} itens faltantes."
+                        }
                     }
                     _coverStatusMessage.value = msg
-                    _importStatusMessage.value = msg
                 }
             } catch (_: Exception) {
                 if (showNoChangeNotice) {

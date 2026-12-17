@@ -187,6 +187,17 @@ fun SettingsScreen(
                             onClick = onDownloadMissingCovers,
                             testTag = "settings_download_missing_covers_row",
                         )
+                        coverDownloadState.statusMessage?.let { status ->
+                            Text(
+                                text = status,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .testTag("settings_cover_status_message"),
+                            )
+                        }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsActionRow(
                             icon = Icons.Rounded.Refresh,

@@ -142,13 +142,6 @@ fun OndaCastApp(
         }
     }
 
-    LaunchedEffect(coverDownloadState.statusMessage) {
-        val msg = coverDownloadState.statusMessage
-        if (msg != null) {
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearCoverStatusMessage()
-        }
-    }
 
     val playEpisodeWithPermission: (EpisodeItem) -> Unit = { episode ->
         onRequestNotificationPermission()
@@ -607,7 +600,6 @@ private fun MainTabOrDetailContent(
                     scanError = audiobooksState.scanError,
                     autoMonitorEnabled = audiobooksState.autoMonitorEnabled,
                     isAutoSyncingFolders = audiobooksState.isAutoSyncing,
-                    coverDownloadState = coverDownloadState,
                     onSelectFilter = viewModel::selectLibraryFilter,
                     onOpenBatchImport = onOpenBatchImport,
                     onOpenOrganizer = viewModel::openOrganizer,
@@ -623,7 +615,6 @@ private fun MainTabOrDetailContent(
                     onDeletePlaylist = viewModel::deletePlaylist,
                     onToggleAutoMonitor = viewModel::setAutoMonitorFoldersEnabled,
                     onRescanAllFolders = viewModel::rescanAllLocalFoldersNow,
-                    onDownloadMissingCovers = viewModel::downloadMissingCoversNow,
                     onDismissImportStatus = viewModel::clearImportStatusMessage,
                     onDismissScanError = viewModel::clearFolderScanError,
                     onOpenShow = viewModel::openShow,

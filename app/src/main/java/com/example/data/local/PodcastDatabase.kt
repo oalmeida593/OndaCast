@@ -317,10 +317,10 @@ interface PodcastDao {
     @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 0 AND lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT 1")
     fun observeMostRecentLocalAudiobookTrack(): Flow<EpisodeEntity?>
 
-    @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 1 ORDER BY trackNumber ASC, title ASC")
+    @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 1 AND feedUrl = 'device://scanned_music' ORDER BY trackNumber ASC, title ASC")
     fun observeAllLocalShortTracks(): Flow<List<EpisodeEntity>>
 
-    @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 0 ORDER BY publishedEpochMs DESC, trackNumber ASC, title ASC")
+    @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 0 AND feedUrl = 'device://scanned_podcasts' ORDER BY publishedEpochMs DESC, trackNumber ASC, title ASC")
     fun observeAllLocalLongTracks(): Flow<List<EpisodeEntity>>
 
     @Query("SELECT * FROM episodes WHERE isLocal = 1 ORDER BY isShortAudio ASC, trackNumber ASC, title ASC")

@@ -82,11 +82,9 @@ import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
 import com.example.data.model.PlaylistItem
 import com.example.data.model.PodcastShow
-import com.example.ui.CoverDownloadUiState
 import com.example.ui.DetailUiState
 import com.example.ui.LibraryFilter
 import com.example.ui.components.BatchScanProgressBanner
-import com.example.ui.components.CoverDownloadBannerCard
 import com.example.ui.components.CreateOrRenamePlaylistDialog
 import com.example.ui.components.FolderAutoMonitorCard
 import com.example.ui.components.PodcastArtwork
@@ -115,7 +113,6 @@ fun LibraryScreen(
     scanError: String?,
     autoMonitorEnabled: Boolean,
     isAutoSyncingFolders: Boolean,
-    coverDownloadState: CoverDownloadUiState,
     onSelectFilter: (LibraryFilter) -> Unit,
     onOpenBatchImport: () -> Unit,
     onOpenOrganizer: () -> Unit,
@@ -131,7 +128,6 @@ fun LibraryScreen(
     onDeletePlaylist: (String) -> Unit,
     onToggleAutoMonitor: (Boolean) -> Unit,
     onRescanAllFolders: () -> Unit,
-    onDownloadMissingCovers: () -> Unit,
     onDismissImportStatus: () -> Unit,
     onDismissScanError: () -> Unit,
     onOpenShow: (PodcastShow) -> Unit,
@@ -291,20 +287,11 @@ fun LibraryScreen(
             }
         }
 
-        if (coverDownloadState.isDownloading || coverDownloadState.missingCount > 0) {
-            item(key = "library_cover_download_banner") {
-                CoverDownloadBannerCard(
-                    isDownloading = coverDownloadState.isDownloading,
-                    progress = coverDownloadState.progress,
-                    missingCount = coverDownloadState.missingCount,
-                    onDownloadNow = onDownloadMissingCovers,
-                )
-            }
-        }
 
         when (libraryFilter) {
             LibraryFilter.AUDIOBOOKS -> {
-                if (localFolders.isNotEmpty()) {
+                val audiobookFolders = localFolders.filter { it.audiobookTrackCount > 0 }
+                if (audiobookFolders.isNotEmpty()) {
                     item(key = "library_folder_auto_monitor") {
                         FolderAutoMonitorCard(
                             autoMonitorEnabled = autoMonitorEnabled,
@@ -314,7 +301,7 @@ fun LibraryScreen(
                             onRescanAllFolders = onRescanAllFolders,
                         )
                     }
-                    items(localFolders, key = { "lib_folder_${it.treeUri}" }) { folder ->
+                    items(audiobookFolders, key = { "lib_folder_${it.treeUri}" }) { folder ->
                         LocalFolderCard(
                             folder = folder,
                             onOpen = { onOpenFolder(folder) },
@@ -403,7 +390,7 @@ fun LibraryScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "${stringResource(R.string.local_podcasts_section)} (${localLongTracks.size})",
+                                    text = "${stringResource(R.string.local_podcasts_section)} (${localLongTracks.dedupeLocalTracks().size})",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.weight(1f),
@@ -970,12 +957,11 @@ fun PodcastDetailScreen(
  * como "Musica (1).m4a"). Mantem a copia sem o sufixo " (n)" quando existe.
  */
 private fun List<EpisodeItem>.dedupeLocalTracks(): List<EpisodeItem> {
-    fun baseName(track: EpisodeItem): String {
-        val file = track.relativePath.substringAfterLast('/').substringBeforeLast('.')
-        return file.replace(Regex("""\s*\(\d+\)$"""), "").trim().lowercase()
-    }
+    fun normalize(value: String): String =
+        value.replace(Regex("""\s*\(\d+\)\s*$"""), "")
+            .trim().lowercase()
     fun key(track: EpisodeItem): String =
-        "${track.title.trim().lowercase()}|${baseName(track)}|${track.durationMs / 1000}"
+        "${normalize(track.title)}|${normalize(track.podcastTitle)}|${(track.durationMs + 500) / 1000}"
     val seen = LinkedHashMap<String, EpisodeItem>()
     for (track in this) {
         val k = key(track)
@@ -983,8 +969,10 @@ private fun List<EpisodeItem>.dedupeLocalTracks(): List<EpisodeItem> {
         if (current == null) {
             seen[k] = track
         } else {
-            val currentIsCopy = Regex("""\(\d+\)""").containsMatchIn(current.relativePath)
-            val trackIsCopy = Regex("""\(\d+\)""").containsMatchIn(track.relativePath)
+            val currentIsCopy = Regex("""\(\d+\)""").containsMatchIn(current.relativePath) ||
+                Regex("""\(\d+\)\s*$""").containsMatchIn(current.title)
+            val trackIsCopy = Regex("""\(\d+\)""").containsMatchIn(track.relativePath) ||
+                Regex("""\(\d+\)\s*$""").containsMatchIn(track.title)
             if (currentIsCopy && !trackIsCopy) seen[k] = track
         }
     }
