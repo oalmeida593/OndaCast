@@ -78,7 +78,6 @@ enum class LocalAudioFilter {
 enum class LibraryFilter {
     AUDIOBOOKS,
     MUSIC,
-    PODCASTS,
     PLAYLISTS,
     FAVORITES,
     QUEUE,
