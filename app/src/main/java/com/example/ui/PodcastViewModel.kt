@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.BatchFolderScanProgress
 import com.example.data.MissingCoverDownloadProgress
 import com.example.data.PodcastRepository
+import com.example.data.local.DeviceMediaOrganizer
 import com.example.data.local.PodcastDatabase
 import com.example.data.model.DEVICE_AUDIOBOOK_FEED_KEY
 import com.example.data.model.DEVICE_PODCAST_FEED_KEY
@@ -109,6 +110,7 @@ data class MediaOrganizerUiState(
     val podcastTargetFolder: SystemTargetFolder? = null,
     val musicTargetFolder: SystemTargetFolder? = null,
     val excludedWhatsAppCount: Int = 0,
+    val excludedAppDownloadsCount: Int = 0,
     val pendingDeleteIntentSender: IntentSender? = null,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
@@ -653,11 +655,17 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                 } else {
                     " Áudios do WhatsApp ignorados automaticamente."
                 }
+                val appDownloadNote = if (summary.excludedAppDownloadsCount > 0) {
+                    " ${summary.excludedAppDownloadsCount} downloads de apps de podcast protegidos."
+                } else {
+                    " Downloads de apps de podcast não são misturados."
+                }
                 _organizerInternal.update {
                     it.copy(
                         isScanningDevice = false,
                         excludedWhatsAppCount = summary.excludedWhatsAppCount,
-                        statusMessage = "${summary.totalTracks} áudios (${summary.audiobookCount} audiolivros, ${summary.podcastCount} podcasts, ${summary.musicCount} músicas).$whatsappNote",
+                        excludedAppDownloadsCount = summary.excludedAppDownloadsCount,
+                        statusMessage = "${summary.totalTracks} áudios (${summary.audiobookCount} audiolivros, ${summary.podcastCount} podcasts, ${summary.musicCount} músicas).$whatsappNote$appDownloadNote",
                     )
                 }
                 if (_autoCoverDownloadEnabled.value && summary.totalTracks > 0) {
@@ -845,10 +853,22 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
-        val pool = resolveSelectedTracks().ifEmpty { allLocalTracksFlow.value }
-        if (pool.isEmpty()) {
+        val rawPool = resolveSelectedTracks().ifEmpty { allLocalTracksFlow.value }
+        if (rawPool.isEmpty()) {
             _organizerInternal.update {
                 it.copy(errorMessage = "Escaneie os áudios do celular primeiro.")
+            }
+            return
+        }
+
+        val protectedSkipped = rawPool.count { DeviceMediaOrganizer.isProtectedFromAutoOrganize(it) }
+        val pool = rawPool.filterNot { DeviceMediaOrganizer.isProtectedFromAutoOrganize(it) }
+        if (pool.isEmpty()) {
+            _organizerInternal.update {
+                it.copy(
+                    statusMessage = "Nenhum arquivo livre para mover (downloads de podcast e pastas já organizadas foram preservados).",
+                    errorMessage = null,
+                )
             }
             return
         }
@@ -876,6 +896,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             try {
                 var movedTotal = 0
                 var failedTotal = 0
+                var protectedFromMove = protectedSkipped
                 var pendingSender: IntentSender? = null
 
                 if (audiobookTracks.isNotEmpty() && audiobookFolder != null) {
@@ -887,6 +908,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                     )
                     movedTotal += res.movedTracks.size
                     failedTotal += res.failedCount
+                    protectedFromMove += res.skippedProtectedCount
                     if (res.pendingDeleteIntentSender != null) {
                         pendingSender = res.pendingDeleteIntentSender
                     }
@@ -901,6 +923,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                     )
                     movedTotal += res.movedTracks.size
                     failedTotal += res.failedCount
+                    protectedFromMove += res.skippedProtectedCount
                     if (pendingSender == null && res.pendingDeleteIntentSender != null) {
                         pendingSender = res.pendingDeleteIntentSender
                     }
@@ -914,6 +937,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                     )
                     movedTotal += res.movedTracks.size
                     failedTotal += res.failedCount
+                    protectedFromMove += res.skippedProtectedCount
                     if (pendingSender == null && res.pendingDeleteIntentSender != null) {
                         pendingSender = res.pendingDeleteIntentSender
                     }
@@ -921,6 +945,9 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
                 val summary = buildString {
                     append("$movedTotal arquivo(s) organizados por duração.")
+                    if (protectedFromMove > 0) {
+                        append(" $protectedFromMove download(s) de podcast/pasta protegidos.")
+                    }
                     if (failedTotal > 0) append(" $failedTotal falha(s).")
                 }
                 _organizerInternal.update {
@@ -973,6 +1000,9 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                     append("${res.movedTracks.size} arquivo(s) movido(s) para \"$targetDisplayName\".")
                     if (res.skippedAlreadyThereCount > 0) {
                         append(" ${res.skippedAlreadyThereCount} já estavam na pasta.")
+                    }
+                    if (res.skippedProtectedCount > 0) {
+                        append(" ${res.skippedProtectedCount} download(s) de app de podcast mantido(s) no lugar.")
                     }
                     if (res.failedCount > 0) {
                         append(" ${res.failedCount} não puderam ser movidos.")

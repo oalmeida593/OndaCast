@@ -23,13 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -303,12 +303,21 @@ fun OrganizerScreen(
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(18.dp),
                             )
+                            val protectionLabel = buildString {
+                                append(stringResource(R.string.organizer_whatsapp_hidden))
+                                val notes = mutableListOf<String>()
+                                if (state.excludedWhatsAppCount > 0) {
+                                    notes.add("${state.excludedWhatsAppCount} WhatsApp")
+                                }
+                                if (state.excludedAppDownloadsCount > 0) {
+                                    notes.add("${state.excludedAppDownloadsCount} apps de podcast")
+                                }
+                                if (notes.isNotEmpty()) {
+                                    append(" (${notes.joinToString(", ")} protegidos)")
+                                }
+                            }
                             Text(
-                                text = if (state.excludedWhatsAppCount > 0) {
-                                    "${stringResource(R.string.organizer_whatsapp_hidden)} (${state.excludedWhatsAppCount} ignorados)"
-                                } else {
-                                    stringResource(R.string.organizer_whatsapp_hidden)
-                                },
+                                text = protectionLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -389,7 +398,7 @@ fun OrganizerScreen(
                     )
 
                     SystemFolderPickerRow(
-                        icon = Icons.Rounded.MenuBook,
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
                         label = stringResource(R.string.organizer_audiobook_folder_label),
                         folderName = state.audiobookTargetFolder?.displayName,
                         onPick = { audiobookFolderPicker.launch(null) },
@@ -526,7 +535,7 @@ fun OrganizerScreen(
                                 onClick = { onSelectFilter(OrganizerFilter.AUDIOBOOK_LONG) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.MenuBook,
+                                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )

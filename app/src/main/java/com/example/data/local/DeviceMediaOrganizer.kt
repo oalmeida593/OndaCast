@@ -31,6 +31,7 @@ enum class AudioDurationCategory {
 data class ScannedDeviceAudioResult(
     val tracks: List<EpisodeItem>,
     val excludedWhatsAppCount: Int,
+    val excludedAppDownloadsCount: Int = 0,
 )
 
 data class MovedTrackInfo(
@@ -45,6 +46,7 @@ data class MoveFilesResult(
     val movedTracks: List<MovedTrackInfo>,
     val pendingDeleteIntentSender: IntentSender? = null,
     val skippedAlreadyThereCount: Int = 0,
+    val skippedProtectedCount: Int = 0,
     val copiedOnlyCount: Int = 0,
     val failedCount: Int = 0,
 )
@@ -74,6 +76,7 @@ class DeviceMediaOrganizer(
         val rawRows = mutableListOf<RawMediaStoreRow>()
         val longTracksPerFolder = HashMap<String, Int>()
         var excludedWhatsApp = 0
+        var excludedAppDownloads = 0
 
         val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.RELATIVE_PATH
@@ -138,6 +141,13 @@ class DeviceMediaOrganizer(
                     LocalAudiobookScanner.isWhatsAppAudio(rawTitle, normalizedRelPath)
                 ) {
                     excludedWhatsApp++
+                    continue
+                }
+
+                if (isProtectedAppDownload(displayName, normalizedRelPath) ||
+                    isProtectedAppDownload(rawTitle, normalizedRelPath)
+                ) {
+                    excludedAppDownloads++
                     continue
                 }
 
@@ -271,6 +281,7 @@ class DeviceMediaOrganizer(
         ScannedDeviceAudioResult(
             tracks = tracks,
             excludedWhatsAppCount = excludedWhatsApp,
+            excludedAppDownloadsCount = excludedAppDownloads,
         )
     }
 
@@ -307,11 +318,18 @@ class DeviceMediaOrganizer(
         val moved = mutableListOf<MovedTrackInfo>()
         val pendingDeleteUris = mutableListOf<Uri>()
         var skippedAlreadyThere = 0
+        var skippedProtected = 0
         var copiedOnlyCount = 0
         var failedCount = 0
 
         for (track in tracks) {
             try {
+                if (isProtectedAppDownload(track.title, track.relativePath) ||
+                    isProtectedAppDownload(track.audioUrl, track.podcastTitle)
+                ) {
+                    skippedProtected++
+                    continue
+                }
                 val sourceUri = Uri.parse(track.audioUrl)
                 val sourceFileName = resolveSourceFileName(sourceUri, track)
                 val mimeType = resolver.getType(sourceUri) ?: guessAudioMimeType(sourceFileName)
@@ -437,6 +455,7 @@ class DeviceMediaOrganizer(
             movedTracks = moved,
             pendingDeleteIntentSender = deleteIntentSender,
             skippedAlreadyThereCount = skippedAlreadyThere,
+            skippedProtectedCount = skippedProtected,
             copiedOnlyCount = copiedOnlyCount,
             failedCount = failedCount,
         )
@@ -586,6 +605,123 @@ class DeviceMediaOrganizer(
         private val GENERIC_FOLDER_NAMES = setOf(
             "download", "downloads", "music", "música", "musicas", "músicas", "audio", "audios", "áudios",
         )
+        private val MANAGED_SYSTEM_MEDIA_DIRS = setOf(
+            "podcasts", "podcast", "audiobooks", "audiolivros", "music", "música", "musicas", "músicas",
+        )
+        private val PROTECTED_APP_DIR_SEGMENTS = setOf(
+            "antennapod",
+            "podcastaddict",
+            "podcast addict",
+            "pocketcasts",
+            "pocket casts",
+            "castbox",
+            "podbean",
+            "playerfm",
+            "player fm",
+            "podcastrepublic",
+            "podcast republic",
+            "googlepodcasts",
+            "google podcasts",
+            "podurama",
+            "podcastgo",
+            "podcast go",
+            "podkicker",
+            "doggcatcher",
+            "beyondpod",
+            "overcast",
+            "ivoox",
+            "snipd",
+            "fountain",
+            "stitcher",
+            "audiobookshelf",
+            "spotify",
+            "deezer",
+            "audible",
+            "storytel",
+            "ubook",
+            "tocalivros",
+            "youtube music",
+            "ytmusic",
+            "ondacast",
+        )
+        private val PROTECTED_APP_PACKAGE_MARKERS = listOf(
+            "de.danoeh.antennapod",
+            "com.bambuna.podcastaddict",
+            "au.com.shiftyjelly.pocketcasts",
+            "fm.castbox",
+            "com.podbean",
+            "fm.player",
+            "com.itunestoppodcastplayer",
+            "com.spotify",
+            "com.google.android.apps.podcasts",
+            "com.audible",
+            "com.storytel",
+            "com.ubook",
+            "com.tocalivros",
+        )
+
+        fun isProtectedAppDownload(nameOrPath: String, relativePath: String = ""): Boolean {
+            val combined = "$relativePath\n$nameOrPath"
+                .replace('\\', '/')
+                .lowercase(Locale.US)
+            if (combined.isBlank()) return false
+
+            if (combined.contains("android/data/") ||
+                combined.contains("android/data\n") ||
+                combined.endsWith("android/data") ||
+                combined.contains("android/media/") ||
+                combined.contains("android/media\n") ||
+                combined.endsWith("android/media") ||
+                combined.contains("android/obb/") ||
+                combined.contains("android/obb\n") ||
+                combined.endsWith("android/obb")
+            ) {
+                return true
+            }
+
+            if (PROTECTED_APP_PACKAGE_MARKERS.any { combined.contains(it) }) {
+                return true
+            }
+
+            val segments = combined.split('/', '\n')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
+            for (segment in segments) {
+                if (segment.startsWith(".") && segment.length > 1) {
+                    return true
+                }
+                if (segment in PROTECTED_APP_DIR_SEGMENTS) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        fun isInsideManagedMediaFolder(relativePath: String): Boolean {
+            val normalized = relativePath.replace('\\', '/').trim().trimEnd('/')
+            if (!normalized.contains('/')) return false
+            val parentSegments = normalized.substringBeforeLast('/')
+                .split('/')
+                .map { it.trim().lowercase(Locale.US) }
+                .filter { it.isNotEmpty() }
+            return parentSegments.any { it in MANAGED_SYSTEM_MEDIA_DIRS }
+        }
+
+        fun isProtectedFromAutoOrganize(track: EpisodeItem): Boolean {
+            if (isProtectedAppDownload(track.title, track.relativePath) ||
+                isProtectedAppDownload(track.audioUrl, track.podcastTitle)
+            ) {
+                return true
+            }
+            if (!track.feedUrl.startsWith("device://")) {
+                return true
+            }
+            if (!track.isShortAudio && track.feedUrl == DEVICE_PODCAST_FEED_KEY) {
+                return true
+            }
+            return isInsideManagedMediaFolder(track.relativePath)
+        }
 
         fun classifyDuration(durationMs: Long): AudioDurationCategory {
             return if (durationMs >= SHORT_AUDIO_THRESHOLD_MS) {

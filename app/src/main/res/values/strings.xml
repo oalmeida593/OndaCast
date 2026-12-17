@@ -153,10 +153,10 @@
     <string name="home_organizer_title">Organizador de Mídia</string>
     <string name="home_organizer_subtitle">Escanear celular (oculta WhatsApp), separar 10+ min em Podcasts e &lt; 10 min em Músicas</string>
     <string name="organizer_title">Organizador de Mídia</string>
-    <string name="organizer_subtitle">Escaneie todo o aparelho, oculte áudios do WhatsApp e mova usando pastas do sistema</string>
+    <string name="organizer_subtitle">Escaneie o aparelho sem misturar downloads de apps de podcast ou áudios do WhatsApp</string>
     <string name="organizer_scan_device">Escanear todo o celular</string>
     <string name="organizer_scanning">Escaneando áudios do aparelho…</string>
-    <string name="organizer_whatsapp_hidden">Áudios do WhatsApp ocultos automaticamente</string>
+    <string name="organizer_whatsapp_hidden">WhatsApp e downloads de apps de podcast ficam protegidos e não são movidos</string>
     <string name="organizer_filter_all">Todos</string>
     <string name="organizer_filter_audiobooks">Audiolivros</string>
     <string name="organizer_filter_podcasts">Podcasts (10+ min)</string>

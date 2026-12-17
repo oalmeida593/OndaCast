@@ -117,7 +117,9 @@ class LocalAudiobookScanner(
                 val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx).orEmpty() else ""
 
                 if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    if (!isWhatsAppAudio(displayName, displayName)) {
+                    if (!isWhatsAppAudio(displayName, displayName) &&
+                        !isHiddenOrAppStorageDir(displayName, displayName)
+                    ) {
                         count += countAudioFilesRecursive(treeUri, childId, depth + 1)
                     }
                 } else if (isAudioFile(displayName, mimeType) && !isWhatsAppAudio(displayName, displayName)) {
@@ -171,7 +173,9 @@ class LocalAudiobookScanner(
 
                     if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
                         val nextPrefix = if (relativePrefix.isBlank()) displayName else "$relativePrefix/$displayName"
-                        if (!isWhatsAppAudio(displayName, nextPrefix)) {
+                        if (!isWhatsAppAudio(displayName, nextPrefix) &&
+                            !isHiddenOrAppStorageDir(displayName, nextPrefix)
+                        ) {
                             walkDirectory(childId, nextPrefix, depth + 1)
                         }
                     } else if (isAudioFile(displayName, mimeType)) {
@@ -422,6 +426,18 @@ class LocalAudiobookScanner(
             }
             return whatsappRegex.matches(nameOrPath.trim()) ||
                 whatsappRegex.matches(relativePath.trim())
+        }
+
+        fun isHiddenOrAppStorageDir(dirName: String, relativePath: String = ""): Boolean {
+            val name = dirName.trim()
+            if (name.startsWith(".") && name.length > 1) return true
+            val normalized = relativePath.replace('\\', '/').lowercase(Locale.US)
+            return normalized == "android/data" ||
+                normalized.startsWith("android/data/") ||
+                normalized == "android/media" ||
+                normalized.startsWith("android/media/") ||
+                normalized == "android/obb" ||
+                normalized.startsWith("android/obb/")
         }
 
         internal fun naturalCompare(a: String, b: String): Int {

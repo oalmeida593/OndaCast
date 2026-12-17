@@ -78,6 +78,7 @@ data class DeviceScanSummary(
     val podcastCount: Int,
     val musicCount: Int,
     val excludedWhatsAppCount: Int,
+    val excludedAppDownloadsCount: Int = 0,
 )
 
 class PodcastRepository(
@@ -614,6 +615,7 @@ class PodcastRepository(
             podcastCount = podcastCount,
             musicCount = musicCount,
             excludedWhatsAppCount = scanResult.excludedWhatsAppCount,
+            excludedAppDownloadsCount = scanResult.excludedAppDownloadsCount,
         )
     }
 
