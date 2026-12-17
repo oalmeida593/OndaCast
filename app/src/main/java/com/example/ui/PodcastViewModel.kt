@@ -448,7 +448,15 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         repository.observeQueuedEpisodes()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // Estado estrutural: ignora os ticks de posição para não recompor a tela inteira.
     val playbackState: StateFlow<PlaybackUiState> = playbackController.playbackState
+        .map { it.copy(positionMs = 0L) }
+        .distinctUntilChanged()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            playbackController.playbackState.value.copy(positionMs = 0L),
+        )
 
     val coverDownloadState: StateFlow<CoverDownloadUiState> = combine(
         _autoCoverDownloadEnabled,
