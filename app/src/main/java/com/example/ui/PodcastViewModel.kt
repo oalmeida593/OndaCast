@@ -504,13 +504,38 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
         }
-        viewModelScope.launch {
-            try {
-                val resolved = repository.resolveFeaturedShowCovers()
-                _discoverState.update { it.copy(featuredShows = resolved) }
-            } catch (_: Exception) {
+    }
+
+    private var deferredAutomaticWorkJob: Job? = null
+    private var featuredCoversJob: Job? = null
+    private var featuredCoversResolved = false
+
+    private fun scheduleDeferredAutomaticWork() {
+        deferredAutomaticWorkJob?.cancel()
+        deferredAutomaticWorkJob = viewModelScope.launch {
+            delay(AUTO_TASK_IDLE_DELAY_MS)
+            if (_autoMonitorEnabled.value) {
+                launchLocalFoldersSync(showNoChangeNotice = false, bypassCooldown = false)
+            }
+            if (_autoCoverDownloadEnabled.value) {
+                launchMissingCoversDownload(showNoChangeNotice = false, bypassCooldown = false)
+            }
+            if (!featuredCoversResolved && featuredCoversJob?.isActive != true) {
+                featuredCoversJob = viewModelScope.launch {
+                    try {
+                        val resolved = repository.resolveFeaturedShowCovers()
+                        _discoverState.update { it.copy(featuredShows = resolved) }
+                        featuredCoversResolved = true
+                    } catch (_: Exception) {
+                        // Pode tentar novamente na próxima janela de inatividade.
+                    }
+                }
             }
         }
+    }
+
+    fun onUserInteraction() {
+        scheduleDeferredAutomaticWork()
     }
 
     fun selectTab(tab: PodcastTab) {
@@ -1124,12 +1149,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     fun onAppForegrounded() {
         playbackController.refreshBatteryOptimizationStatus()
-        if (_autoMonitorEnabled.value) {
-            launchLocalFoldersSync(showNoChangeNotice = false, bypassCooldown = false)
-        }
-        if (_autoCoverDownloadEnabled.value) {
-            launchMissingCoversDownload(showNoChangeNotice = false, bypassCooldown = false)
-        }
+        scheduleDeferredAutomaticWork()
     }
 
     fun rescanAllLocalFoldersNow() {
@@ -1694,5 +1714,6 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     companion object {
         private const val AUTO_SYNC_COOLDOWN_MS = 300_000L // 5 min: rescan automatico a cada 20s travava o app
+        private const val AUTO_TASK_IDLE_DELAY_MS = 2_000L
     }
 }
