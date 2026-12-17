@@ -92,7 +92,7 @@ class PlaybackController(
     // Estado de baixa frequência para a interface principal. O ticker de posição
     // continua alimentando o player, mas não invalida a Biblioteca a cada 500 ms.
     val playbackOverviewState: StateFlow<PlaybackOverviewState> = _playbackState
-        .map(PlaybackOverviewState::from)
+        .map { state -> PlaybackOverviewState.from(state) }
         .distinctUntilChanged()
         .stateIn(
             scope = scope,
