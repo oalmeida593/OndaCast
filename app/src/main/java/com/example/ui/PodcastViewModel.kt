@@ -17,6 +17,9 @@ import com.example.data.model.PodcastShow
 import com.example.data.model.SystemTargetFolder
 import com.example.data.remote.CoverArtCandidate
 import com.example.data.remote.CoverMediaKind
+import com.example.data.remote.LyricsManager
+import com.example.data.remote.LyricsOutcome
+import com.example.data.remote.LyricsResult
 import com.example.player.AppBehaviorPreferences
 import com.example.player.BackgroundProtectionHelper
 import com.example.player.PlaybackController
@@ -31,6 +34,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -167,12 +172,23 @@ data class CoverDownloadUiState(
     val statusMessage: String? = null,
 )
 
+data class LyricsUiState(
+    val episodeId: String? = null,
+    val isLoading: Boolean = false,
+    val lyrics: LyricsResult? = null,
+    val notFound: Boolean = false,
+    val errorMessage: String? = null,
+    val searchTitle: String = "",
+    val searchArtist: String = "",
+)
+
 class PodcastViewModel(application: Application) : AndroidViewModel(application) {
     private val database = PodcastDatabase.getInstance(application)
     private val repository = PodcastRepository(application, database.podcastDao())
     private val themeStore = ThemePreferenceStore(application)
     private val behaviorPrefs = AppBehaviorPreferences(application)
     val playbackController = PlaybackController(application, repository)
+    private val lyricsManager = LyricsManager(application)
 
     private val _themeMode = MutableStateFlow(themeStore.getThemeMode())
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
@@ -182,6 +198,8 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     private val _isNowPlayingOpen = MutableStateFlow(false)
     val isNowPlayingOpen: StateFlow<Boolean> = _isNowPlayingOpen.asStateFlow()
+    private val _isLyricsOpen = MutableStateFlow(false)
+    val isLyricsOpen: StateFlow<Boolean> = _isLyricsOpen.asStateFlow()
 
     private val _discoverState = MutableStateFlow(
         DiscoverUiState(featuredShows = repository.featuredShows)
@@ -226,6 +244,9 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private var coverSearchJob: Job? = null
     private var autoSyncJob: Job? = null
     private var coverDownloadJob: Job? = null
+    private var lyricsJob: Job? = null
+    private val _lyricsState = MutableStateFlow(LyricsUiState())
+    val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
     private var lastAutoSyncAtMs: Long = 0L
     private var lastAutoCoverAtMs: Long = 0L
 
@@ -467,6 +488,22 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         playbackController.connect()
+        // Letra automatica: ao trocar para uma musica, busca a letra
+        // sincronizada (cache primeiro, rede fora da thread principal).
+        // Podcast/audiolivro nao busca sozinho.
+        viewModelScope.launch {
+            playbackController.playbackState
+                .map { it.currentEpisode }
+                .distinctUntilChanged { old, new -> old?.id == new?.id }
+                .collect { episode ->
+                    if (episode != null && LyricsManager.looksLikeMusic(episode)) {
+                        loadLyrics(episode)
+                    } else {
+                        lyricsJob?.cancel()
+                        _lyricsState.value = LyricsUiState(episodeId = episode?.id)
+                    }
+                }
+        }
         viewModelScope.launch {
             try {
                 val resolved = repository.resolveFeaturedShowCovers()
@@ -1577,12 +1614,73 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         _themeMode.value = mode
     }
 
+    fun loadLyrics(
+        episode: EpisodeItem,
+        forceRefresh: Boolean = false,
+        overrideTitle: String? = null,
+        overrideArtist: String? = null,
+    ) {
+        val (parsedTitle, parsedArtist) = LyricsManager.parseTitleArtist(episode)
+        _lyricsState.value = LyricsUiState(
+            episodeId = episode.id,
+            isLoading = true,
+            searchTitle = overrideTitle ?: parsedTitle,
+            searchArtist = overrideArtist ?: parsedArtist,
+        )
+        lyricsJob?.cancel()
+        lyricsJob = viewModelScope.launch {
+            when (val outcome = lyricsManager.fetchForEpisode(
+                episode, forceRefresh, overrideTitle, overrideArtist,
+            )) {
+                is LyricsOutcome.Found -> _lyricsState.update {
+                    if (it.episodeId != episode.id) it else it.copy(
+                        isLoading = false, lyrics = outcome.lyrics,
+                        notFound = false, errorMessage = null,
+                    )
+                }
+                LyricsOutcome.NotFound -> _lyricsState.update {
+                    if (it.episodeId != episode.id) it else it.copy(
+                        isLoading = false, lyrics = null,
+                        notFound = true, errorMessage = null,
+                    )
+                }
+                is LyricsOutcome.Failed -> _lyricsState.update {
+                    if (it.episodeId != episode.id) it else it.copy(
+                        isLoading = false, lyrics = null,
+                        notFound = false, errorMessage = outcome.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun retryLyrics(episode: EpisodeItem, title: String, artist: String) {
+        loadLyrics(episode, forceRefresh = true, overrideTitle = title, overrideArtist = artist)
+    }
+
     fun openNowPlaying() {
         _isNowPlayingOpen.value = true
     }
 
     fun closeNowPlaying() {
         _isNowPlayingOpen.value = false
+        _isLyricsOpen.value = false
+    }
+
+    fun openLyrics() {
+        _isLyricsOpen.value = true
+        // Se ainda nao buscou (ex.: podcast longo ou cache vazio), busca agora.
+        val episode = playbackController.playbackState.value.currentEpisode ?: return
+        val state = _lyricsState.value
+        if (state.episodeId != episode.id || (!state.isLoading && state.lyrics == null &&
+                !state.notFound && state.errorMessage == null)
+        ) {
+            loadLyrics(episode)
+        }
+    }
+
+    fun closeLyrics() {
+        _isLyricsOpen.value = false
     }
 
     fun flushPlaybackProgress() {

@@ -61,6 +61,7 @@ import com.example.data.model.PodcastShow
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.BatchFolderImportDialog
 import com.example.ui.components.CoverPickerDialog
+import com.example.ui.components.LyricsSheet
 import com.example.ui.components.MiniPlayerBar
 import com.example.ui.components.NowPlayingSheet
 import com.example.ui.screens.DiscoverScreen
@@ -95,6 +96,8 @@ fun OndaCastApp(
     val queuedEpisodes by viewModel.queuedEpisodes.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val isNowPlayingOpen by viewModel.isNowPlayingOpen.collectAsStateWithLifecycle()
+    val isLyricsOpen by viewModel.isLyricsOpen.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
     val coverDownloadState by viewModel.coverDownloadState.collectAsStateWithLifecycle()
     val coverPickerState by viewModel.coverPickerState.collectAsStateWithLifecycle()
     val localLongTracks by viewModel.localLongTracks.collectAsStateWithLifecycle()
@@ -418,7 +421,28 @@ fun OndaCastApp(
                 isFavorite = isCurrentFav,
                 onToggleFavorite = currentEp?.let { ep -> { viewModel.toggleEpisodeFavorite(ep) } },
                 onAddToPlaylist = currentEp?.let { ep -> { viewModel.openAddToPlaylistDialog(ep) } },
+                onOpenLyrics = viewModel::openLyrics,
             )
+        }
+
+        AnimatedVisibility(
+            visible = isLyricsOpen && playbackState.currentEpisode != null,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        ) {
+            val lyricsEpisode = playbackState.currentEpisode
+            if (lyricsEpisode != null) {
+                LyricsSheet(
+                    episode = lyricsEpisode,
+                    positionMs = playbackState.positionMs,
+                    state = lyricsState,
+                    onClose = viewModel::closeLyrics,
+                    onSeekTo = viewModel.playbackController::seekTo,
+                    onRetry = { title, artist ->
+                        viewModel.retryLyrics(lyricsEpisode, title, artist)
+                    },
+                )
+            }
         }
 
         BatchFolderImportDialog(

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -326,6 +327,7 @@ fun NowPlayingSheet(
     isFavorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
+    onOpenLyrics: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onClose)
@@ -477,7 +479,7 @@ fun NowPlayingSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (onToggleFavorite != null || onAddToPlaylist != null) {
+                    if (onToggleFavorite != null || onAddToPlaylist != null || onOpenLyrics != null) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -500,6 +502,23 @@ fun NowPlayingSheet(
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                     )
+                                }
+                            }
+                            if (onOpenLyrics != null) {
+                                FilledTonalButton(
+                                    onClick = onOpenLyrics,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("now_playing_lyrics_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lyrics,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(text = "Letra")
                                 }
                             }
                             if (onAddToPlaylist != null) {
