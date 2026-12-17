@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
                                 podcastViewModel.refreshBatteryOptimizationStatus()
                             }
                             Lifecycle.Event.ON_STOP -> {
+                                podcastViewModel.onAppBackgrounded()
                                 podcastViewModel.flushPlaybackProgress()
                             }
                             else -> Unit
