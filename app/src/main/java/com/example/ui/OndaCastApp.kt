@@ -295,8 +295,8 @@ fun OndaCastApp(
                                     )
                                 }
                                 if (hasMiniPlayer) {
-                                    MiniPlayerBar(
-                                    playbackState = playbackState,
+                                    PlaybackProgressMiniPlayer(
+                                        viewModel = viewModel,
                                         onOpenNowPlaying = viewModel::openNowPlaying,
                                         onTogglePlayPause = {
                                             onRequestNotificationPermission()
@@ -320,8 +320,8 @@ fun OndaCastApp(
                                 .windowInsetsPadding(WindowInsets.navigationBars),
                         ) {
                             if (hasMiniPlayer) {
-                                MiniPlayerBar(
-                                    playbackState = playbackState,
+                                PlaybackProgressMiniPlayer(
+                                    viewModel = viewModel,
                                     onOpenNowPlaying = viewModel::openNowPlaying,
                                     onTogglePlayPause = {
                                         onRequestNotificationPermission()
@@ -404,8 +404,8 @@ fun OndaCastApp(
         ) {
             val currentEp = playbackState.currentEpisode
             val isCurrentFav = currentEp != null && favoriteEpisodes.any { it.id == currentEp.id }
-            NowPlayingSheet(
-                playbackState = playbackState,
+            PlaybackProgressNowPlaying(
+                viewModel = viewModel,
                 onClose = viewModel::closeNowPlaying,
                 onTogglePlayPause = {
                     onRequestNotificationPermission()
@@ -445,9 +445,9 @@ fun OndaCastApp(
         ) {
             val lyricsEpisode = playbackState.currentEpisode
             if (lyricsEpisode != null) {
-                LyricsSheet(
+                PlaybackProgressLyrics(
+                    viewModel = viewModel,
                     episode = lyricsEpisode,
-                    positionMs = playbackState.positionMs,
                     state = lyricsState,
                     onClose = viewModel::closeLyrics,
                     onSeekTo = viewModel.playbackController::seekTo,
@@ -743,4 +743,83 @@ private fun tabLabel(tab: PodcastTab): String = when (tab) {
     PodcastTab.LIBRARY -> stringResource(R.string.tab_library)
     PodcastTab.DISCOVER -> stringResource(R.string.tab_discover)
     PodcastTab.SETTINGS -> stringResource(R.string.tab_settings)
+}
+
+
+/**
+ * Os componentes abaixo coletam o progresso do player em escopos isolados.
+ * Assim, os ticks de posição não invalidam a tela da Biblioteca.
+ */
+@Composable
+private fun PlaybackProgressMiniPlayer(
+    viewModel: PodcastViewModel,
+    onOpenNowPlaying: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+) {
+    val playbackState by viewModel.playbackController.playbackState.collectAsStateWithLifecycle()
+    MiniPlayerBar(
+        playbackState = playbackState,
+        onOpenNowPlaying = onOpenNowPlaying,
+        onTogglePlayPause = onTogglePlayPause,
+    )
+}
+
+@Composable
+private fun PlaybackProgressNowPlaying(
+    viewModel: PodcastViewModel,
+    onClose: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onSkipBackward: () -> Unit,
+    onSkipForward: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onCycleSleepTimer: () -> Unit,
+    onToggleBluetoothAutoResume: () -> Unit,
+    onToggleKeepBackgroundSession: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+    onOpenQueue: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: (() -> Unit)?,
+    onAddToPlaylist: (() -> Unit)?,
+    onOpenLyrics: (() -> Unit)?,
+) {
+    val playbackState by viewModel.playbackController.playbackState.collectAsStateWithLifecycle()
+    NowPlayingSheet(
+        playbackState = playbackState,
+        onClose = onClose,
+        onTogglePlayPause = onTogglePlayPause,
+        onSeekTo = onSeekTo,
+        onSkipBackward = onSkipBackward,
+        onSkipForward = onSkipForward,
+        onCycleSpeed = onCycleSpeed,
+        onCycleSleepTimer = onCycleSleepTimer,
+        onToggleBluetoothAutoResume = onToggleBluetoothAutoResume,
+        onToggleKeepBackgroundSession = onToggleKeepBackgroundSession,
+        onOpenBatterySettings = onOpenBatterySettings,
+        onOpenQueue = onOpenQueue,
+        isFavorite = isFavorite,
+        onToggleFavorite = onToggleFavorite,
+        onAddToPlaylist = onAddToPlaylist,
+        onOpenLyrics = onOpenLyrics,
+    )
+}
+
+@Composable
+private fun PlaybackProgressLyrics(
+    viewModel: PodcastViewModel,
+    episode: EpisodeItem,
+    state: LyricsUiState,
+    onClose: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onRetry: (title: String, artist: String) -> Unit,
+) {
+    val playbackState by viewModel.playbackController.playbackState.collectAsStateWithLifecycle()
+    LyricsSheet(
+        episode = episode,
+        positionMs = playbackState.positionMs,
+        state = state,
+        onClose = onClose,
+        onSeekTo = onSeekTo,
+        onRetry = onRetry,
+    )
 }
