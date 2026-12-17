@@ -1,6 +1,8 @@
 package com.example.ui
 
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -54,13 +56,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
+import com.example.data.model.PlaylistItem
+import com.example.data.model.PodcastShow
+import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.BatchFolderImportDialog
+import com.example.ui.components.CoverPickerDialog
 import com.example.ui.components.MiniPlayerBar
 import com.example.ui.components.NowPlayingSheet
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.LocalFolderDetailScreen
+import com.example.ui.screens.OrganizerScreen
+import com.example.ui.screens.PlaylistDetailScreen
 import com.example.ui.screens.PodcastDetailScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.AppThemeMode
@@ -87,6 +95,16 @@ fun OndaCastApp(
     val queuedEpisodes by viewModel.queuedEpisodes.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val isNowPlayingOpen by viewModel.isNowPlayingOpen.collectAsStateWithLifecycle()
+    val coverDownloadState by viewModel.coverDownloadState.collectAsStateWithLifecycle()
+    val coverPickerState by viewModel.coverPickerState.collectAsStateWithLifecycle()
+    val localLongTracks by viewModel.localLongTracks.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val playlistDetailState by viewModel.playlistDetailState.collectAsStateWithLifecycle()
+    val playlistPickerEpisode by viewModel.playlistPickerEpisode.collectAsStateWithLifecycle()
+    val favoriteEpisodes by viewModel.favoriteEpisodes.collectAsStateWithLifecycle()
+    val favoritePodcasts by viewModel.favoritePodcasts.collectAsStateWithLifecycle()
+    val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
+    val organizerState by viewModel.organizerState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -98,11 +116,37 @@ fun OndaCastApp(
         }
     }
 
+    val mediaStoreDeleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        viewModel.onMediaStoreDeleteResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(organizerState.pendingDeleteIntentSender) {
+        val sender = organizerState.pendingDeleteIntentSender
+        if (sender != null) {
+            viewModel.consumePendingDeleteIntentSender()
+            try {
+                mediaStoreDeleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            } catch (_: Exception) {
+                viewModel.onMediaStoreDeleteResult(false)
+            }
+        }
+    }
+
     LaunchedEffect(playbackState.errorMessage) {
         val error = playbackState.errorMessage
         if (error != null) {
             snackbarHostState.showSnackbar(error)
             viewModel.playbackController.clearError()
+        }
+    }
+
+    LaunchedEffect(coverDownloadState.statusMessage) {
+        val msg = coverDownloadState.statusMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearCoverStatusMessage()
         }
     }
 
@@ -155,7 +199,9 @@ fun OndaCastApp(
                             PodcastTab.entries.forEach { tab ->
                                 val selected = selectedTab == tab &&
                                     detailState.show == null &&
-                                    localFolderDetailState.folder == null
+                                    localFolderDetailState.folder == null &&
+                                    playlistDetailState.playlist == null &&
+                                    !organizerState.isOpen
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = { viewModel.selectTab(tab) },
@@ -191,6 +237,14 @@ fun OndaCastApp(
                                         inProgressEpisodes = inProgressEpisodes,
                                         queuedEpisodes = queuedEpisodes,
                                         playbackState = playbackState,
+                                        coverDownloadState = coverDownloadState,
+                                        localLongTracks = localLongTracks,
+                                        playlists = playlists,
+                                        playlistDetailState = playlistDetailState,
+                                        favoriteEpisodes = favoriteEpisodes,
+                                        favoritePodcasts = favoritePodcasts,
+                                        favoriteFolders = favoriteFolders,
+                                        organizerState = organizerState,
                                         bottomContentPadding = if (hasMiniPlayer) 88.dp else 12.dp,
                                         viewModel = viewModel,
                                         onOpenBatchImport = viewModel::openBatchFolderImport,
@@ -203,6 +257,10 @@ fun OndaCastApp(
                                         onPlayHighlight = {
                                             onRequestNotificationPermission()
                                             viewModel.playFeaturedHighlight()
+                                        },
+                                        onPlayPlaylist = { pl ->
+                                            onRequestNotificationPermission()
+                                            viewModel.playPlaylist(pl)
                                         },
                                         onRequestNotificationPermission = onRequestNotificationPermission,
                                     )
@@ -283,6 +341,14 @@ fun OndaCastApp(
                             inProgressEpisodes = inProgressEpisodes,
                             queuedEpisodes = queuedEpisodes,
                             playbackState = playbackState,
+                            coverDownloadState = coverDownloadState,
+                            localLongTracks = localLongTracks,
+                            playlists = playlists,
+                            playlistDetailState = playlistDetailState,
+                            favoriteEpisodes = favoriteEpisodes,
+                            favoritePodcasts = favoritePodcasts,
+                            favoriteFolders = favoriteFolders,
+                            organizerState = organizerState,
                             bottomContentPadding = 8.dp,
                             viewModel = viewModel,
                             onOpenBatchImport = viewModel::openBatchFolderImport,
@@ -296,6 +362,10 @@ fun OndaCastApp(
                                 onRequestNotificationPermission()
                                 viewModel.playFeaturedHighlight()
                             },
+                            onPlayPlaylist = { pl ->
+                                onRequestNotificationPermission()
+                                viewModel.playPlaylist(pl)
+                            },
                             onRequestNotificationPermission = onRequestNotificationPermission,
                         )
                     }
@@ -308,6 +378,8 @@ fun OndaCastApp(
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         ) {
+            val currentEp = playbackState.currentEpisode
+            val isCurrentFav = currentEp != null && favoriteEpisodes.any { it.id == currentEp.id }
             NowPlayingSheet(
                 playbackState = playbackState,
                 onClose = viewModel::closeNowPlaying,
@@ -335,6 +407,9 @@ fun OndaCastApp(
                     viewModel.closeNowPlaying()
                     viewModel.openLibrarySection(LibraryFilter.QUEUE)
                 },
+                isFavorite = isCurrentFav,
+                onToggleFavorite = currentEp?.let { ep -> { viewModel.toggleEpisodeFavorite(ep) } },
+                onAddToPlaylist = currentEp?.let { ep -> { viewModel.openAddToPlaylistDialog(ep) } },
             )
         }
 
@@ -347,6 +422,28 @@ fun OndaCastApp(
             onConfirmImport = viewModel::confirmBatchFolderImport,
             onDismiss = viewModel::dismissBatchFolderImport,
         )
+
+        CoverPickerDialog(
+            state = coverPickerState,
+            onQueryChange = viewModel::updateCoverSearchQuery,
+            onSelectKind = viewModel::selectCoverMediaKind,
+            onSubmitSearch = viewModel::submitCoverSearch,
+            onSelectCandidate = viewModel::applyCoverCandidate,
+            onPickDeviceImage = viewModel::applyPickedCoverFromDevice,
+            onDismiss = viewModel::dismissCoverPicker,
+        )
+
+        AddToPlaylistDialog(
+            episode = playlistPickerEpisode,
+            playlists = playlists,
+            onSelectPlaylist = { playlist, episode ->
+                viewModel.addEpisodeToPlaylist(playlist.id, episode)
+            },
+            onCreatePlaylistWithEpisode = { name, desc, episode ->
+                viewModel.createPlaylist(name, desc, initialEpisode = episode)
+            },
+            onDismiss = viewModel::dismissAddToPlaylistDialog,
+        )
     }
 }
 
@@ -358,11 +455,19 @@ private fun MainTabOrDetailContent(
     libraryFilter: LibraryFilter,
     localFolderDetailState: LocalFolderDetailUiState,
     discoverState: DiscoverUiState,
-    subscribedShows: List<com.example.data.model.PodcastShow>,
+    subscribedShows: List<PodcastShow>,
     detailState: DetailUiState,
     inProgressEpisodes: List<EpisodeItem>,
     queuedEpisodes: List<EpisodeItem>,
     playbackState: com.example.player.PlaybackUiState,
+    coverDownloadState: CoverDownloadUiState,
+    localLongTracks: List<EpisodeItem>,
+    playlists: List<PlaylistItem>,
+    playlistDetailState: PlaylistDetailUiState,
+    favoriteEpisodes: List<EpisodeItem>,
+    favoritePodcasts: List<PodcastShow>,
+    favoriteFolders: List<LocalFolderBook>,
+    organizerState: MediaOrganizerUiState,
     bottomContentPadding: androidx.compose.ui.unit.Dp,
     viewModel: PodcastViewModel,
     onOpenBatchImport: () -> Unit,
@@ -370,9 +475,55 @@ private fun MainTabOrDetailContent(
     onResumeFolder: (LocalFolderBook) -> Unit,
     onResumeMostRecentLocal: () -> Unit,
     onPlayHighlight: () -> Unit,
+    onPlayPlaylist: (PlaylistItem) -> Unit,
     onRequestNotificationPermission: () -> Unit,
 ) {
     when {
+        organizerState.isOpen -> {
+            OrganizerScreen(
+                state = organizerState,
+                currentPlayingId = playbackState.currentEpisode?.id,
+                isPlaying = playbackState.isPlaying,
+                onBack = viewModel::closeOrganizer,
+                onScanDevice = {
+                    onRequestNotificationPermission()
+                    viewModel.scanAllDeviceAudio()
+                },
+                onSelectFilter = viewModel::setOrganizerFilter,
+                onSearchQueryChange = viewModel::setOrganizerSearchQuery,
+                onToggleTrackSelection = viewModel::toggleOrganizerTrackSelection,
+                onSelectAllVisible = viewModel::selectAllOrganizerVisible,
+                onClearSelection = viewModel::clearOrganizerSelection,
+                onSavePodcastFolder = viewModel::savePodcastTargetFolder,
+                onSaveMusicFolder = viewModel::saveMusicTargetFolder,
+                onMoveSelectedToPodcastFolder = viewModel::moveSelectedToPodcastFolder,
+                onMoveSelectedToMusicFolder = viewModel::moveSelectedToMusicFolder,
+                onMoveSelectedToCustomFolder = viewModel::moveSelectedToCustomFolder,
+                onAutoOrganizeByDuration = viewModel::autoOrganizeByDuration,
+                onPlayOrToggleTrack = onPlayOrToggle,
+                onToggleFavorite = viewModel::toggleEpisodeFavorite,
+                onAddToPlaylist = viewModel::openAddToPlaylistDialog,
+                onDismissMessages = viewModel::clearOrganizerMessages,
+                bottomContentPadding = bottomContentPadding,
+            )
+        }
+
+        playlistDetailState.playlist != null -> {
+            PlaylistDetailScreen(
+                state = playlistDetailState,
+                currentPlayingId = playbackState.currentEpisode?.id,
+                isPlaying = playbackState.isPlaying,
+                onBack = viewModel::closePlaylist,
+                onPlayAll = onPlayPlaylist,
+                onRenamePlaylist = viewModel::renamePlaylist,
+                onDeletePlaylist = viewModel::deletePlaylist,
+                onPlayOrToggle = onPlayOrToggle,
+                onRemoveFromPlaylist = viewModel::removeEpisodeFromPlaylist,
+                onToggleFavorite = viewModel::toggleEpisodeFavorite,
+                bottomContentPadding = bottomContentPadding,
+            )
+        }
+
         localFolderDetailState.folder != null -> {
             LocalFolderDetailScreen(
                 state = localFolderDetailState,
@@ -380,10 +531,14 @@ private fun MainTabOrDetailContent(
                 isPlaying = playbackState.isPlaying,
                 onBack = viewModel::closeLocalFolder,
                 onSelectFilter = viewModel::selectFolderDetailFilter,
+                onEditCover = viewModel::openCoverPickerForFolder,
+                onToggleFavoriteFolder = viewModel::toggleFolderFavorite,
                 onRescan = viewModel::rescanLocalFolder,
                 onRemove = viewModel::removeLocalFolder,
                 onResumeFolder = onResumeFolder,
                 onPlayOrToggle = onPlayOrToggle,
+                onToggleFavoriteTrack = viewModel::toggleEpisodeFavorite,
+                onAddToPlaylist = viewModel::openAddToPlaylistDialog,
                 bottomContentPadding = bottomContentPadding,
             )
         }
@@ -395,9 +550,13 @@ private fun MainTabOrDetailContent(
                 isPlaying = playbackState.isPlaying,
                 onBack = viewModel::closeDetail,
                 onRefresh = viewModel::refreshSelectedShow,
+                onEditCover = viewModel::openCoverPickerForPodcast,
                 onToggleSubscribe = viewModel::toggleSubscription,
+                onToggleFavoriteShow = viewModel::togglePodcastFavorite,
                 onPlayOrToggle = onPlayOrToggle,
                 onAddToQueue = viewModel::addToQueue,
+                onToggleFavoriteEpisode = viewModel::toggleEpisodeFavorite,
+                onAddToPlaylist = viewModel::openAddToPlaylistDialog,
                 bottomContentPadding = bottomContentPadding,
             )
         }
@@ -407,11 +566,15 @@ private fun MainTabOrDetailContent(
                 PodcastTab.HOME -> HomeDashboardScreen(
                     audiobooksState = audiobooksState,
                     featuredShows = discoverState.featuredShows,
+                    podcastsCount = localLongTracks.size + subscribedShows.size,
+                    playlistsCount = playlists.size,
+                    favoritesCount = favoriteEpisodes.size + favoriteFolders.size + favoritePodcasts.size,
                     queueCount = queuedEpisodes.size + inProgressEpisodes.size,
                     currentPlayingId = playbackState.currentEpisode?.id,
                     isPlaying = playbackState.isPlaying,
                     onOpenSearch = { viewModel.selectTab(PodcastTab.DISCOVER) },
                     onOpenSettings = { viewModel.selectTab(PodcastTab.SETTINGS) },
+                    onOpenOrganizer = viewModel::openOrganizer,
                     onOpenBatchImport = onOpenBatchImport,
                     onOpenLibrarySection = viewModel::openLibrarySection,
                     onResumeMostRecent = onResumeMostRecentLocal,
@@ -427,7 +590,12 @@ private fun MainTabOrDetailContent(
                 PodcastTab.LIBRARY -> LibraryScreen(
                     localFolders = audiobooksState.folders,
                     shortTracks = audiobooksState.shortTracks,
+                    localLongTracks = localLongTracks,
                     subscribedShows = subscribedShows,
+                    playlists = playlists,
+                    favoriteEpisodes = favoriteEpisodes,
+                    favoritePodcasts = favoritePodcasts,
+                    favoriteFolders = favoriteFolders,
                     inProgressEpisodes = inProgressEpisodes,
                     queuedEpisodes = queuedEpisodes,
                     libraryFilter = libraryFilter,
@@ -439,14 +607,23 @@ private fun MainTabOrDetailContent(
                     scanError = audiobooksState.scanError,
                     autoMonitorEnabled = audiobooksState.autoMonitorEnabled,
                     isAutoSyncingFolders = audiobooksState.isAutoSyncing,
+                    coverDownloadState = coverDownloadState,
                     onSelectFilter = viewModel::selectLibraryFilter,
                     onOpenBatchImport = onOpenBatchImport,
+                    onOpenOrganizer = viewModel::openOrganizer,
                     onOpenFolder = viewModel::openLocalFolder,
                     onResumeFolder = onResumeFolder,
                     onPlayOrToggleEpisode = onPlayOrToggle,
                     onRemoveFromQueue = viewModel::removeFromQueue,
+                    onToggleEpisodeFavorite = viewModel::toggleEpisodeFavorite,
+                    onAddToPlaylist = viewModel::openAddToPlaylistDialog,
+                    onOpenPlaylist = viewModel::openPlaylist,
+                    onPlayPlaylist = onPlayPlaylist,
+                    onCreatePlaylist = { name, desc -> viewModel.createPlaylist(name, desc) },
+                    onDeletePlaylist = viewModel::deletePlaylist,
                     onToggleAutoMonitor = viewModel::setAutoMonitorFoldersEnabled,
                     onRescanAllFolders = viewModel::rescanAllLocalFoldersNow,
+                    onDownloadMissingCovers = viewModel::downloadMissingCoversNow,
                     onDismissImportStatus = viewModel::clearImportStatusMessage,
                     onDismissScanError = viewModel::clearFolderScanError,
                     onOpenShow = viewModel::openShow,
@@ -477,12 +654,16 @@ private fun MainTabOrDetailContent(
                     autoMonitorEnabled = audiobooksState.autoMonitorEnabled,
                     isAutoSyncing = audiobooksState.isAutoSyncing,
                     isBatchScanning = audiobooksState.isScanning,
+                    coverDownloadState = coverDownloadState,
                     keepBackgroundSessionEnabled = playbackState.keepBackgroundSessionEnabled,
                     isBatteryOptimizationIgnored = playbackState.isBatteryOptimizationIgnored,
                     bluetoothAutoResumeEnabled = playbackState.bluetoothAutoResumeEnabled,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onToggleAutoMonitor = viewModel::setAutoMonitorFoldersEnabled,
+                    onToggleAutoCoverDownload = viewModel::setAutoCoverDownloadEnabled,
+                    onDownloadMissingCovers = viewModel::downloadMissingCoversNow,
                     onRescanAllFolders = viewModel::rescanAllLocalFoldersNow,
+                    onOpenOrganizer = viewModel::openOrganizer,
                     onOpenBatchImport = onOpenBatchImport,
                     onOpenQueue = { viewModel.openLibrarySection(LibraryFilter.QUEUE) },
                     onToggleKeepBackgroundSession = viewModel.playbackController::toggleKeepBackgroundSession,

@@ -27,10 +27,44 @@ class AppBehaviorPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_KEEP_BACKGROUND_SESSION, enabled).apply()
     }
 
+    fun isAutoCoverDownloadEnabled(): Boolean =
+        prefs.getBoolean(KEY_AUTO_COVER_DOWNLOAD, true)
+
+    fun setAutoCoverDownloadEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_COVER_DOWNLOAD, enabled).apply()
+    }
+
+    fun getPodcastTargetFolder(): Pair<String, String> =
+        prefs.getString(KEY_PODCAST_TARGET_URI, "").orEmpty() to
+            prefs.getString(KEY_PODCAST_TARGET_NAME, "").orEmpty()
+
+    fun setPodcastTargetFolder(treeUri: String, displayName: String) {
+        prefs.edit()
+            .putString(KEY_PODCAST_TARGET_URI, treeUri)
+            .putString(KEY_PODCAST_TARGET_NAME, displayName)
+            .apply()
+    }
+
+    fun getMusicTargetFolder(): Pair<String, String> =
+        prefs.getString(KEY_MUSIC_TARGET_URI, "").orEmpty() to
+            prefs.getString(KEY_MUSIC_TARGET_NAME, "").orEmpty()
+
+    fun setMusicTargetFolder(treeUri: String, displayName: String) {
+        prefs.edit()
+            .putString(KEY_MUSIC_TARGET_URI, treeUri)
+            .putString(KEY_MUSIC_TARGET_NAME, displayName)
+            .apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "ondacast_behavior_prefs"
         private const val KEY_AUTO_MONITOR_FOLDERS = "auto_monitor_folders_enabled"
         private const val KEY_KEEP_BACKGROUND_SESSION = "keep_background_session_enabled"
+        private const val KEY_AUTO_COVER_DOWNLOAD = "auto_cover_download_enabled"
+        private const val KEY_PODCAST_TARGET_URI = "podcast_target_tree_uri"
+        private const val KEY_PODCAST_TARGET_NAME = "podcast_target_tree_name"
+        private const val KEY_MUSIC_TARGET_URI = "music_target_tree_uri"
+        private const val KEY_MUSIC_TARGET_NAME = "music_target_tree_name"
     }
 }
 

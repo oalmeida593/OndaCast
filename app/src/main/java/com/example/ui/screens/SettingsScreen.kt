@@ -22,16 +22,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.ui.CoverDownloadUiState
 import com.example.ui.theme.AppThemeMode
 
 @Composable
@@ -66,12 +70,16 @@ fun SettingsScreen(
     autoMonitorEnabled: Boolean,
     isAutoSyncing: Boolean,
     isBatchScanning: Boolean,
+    coverDownloadState: CoverDownloadUiState,
     keepBackgroundSessionEnabled: Boolean,
     isBatteryOptimizationIgnored: Boolean,
     bluetoothAutoResumeEnabled: Boolean,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onToggleAutoMonitor: (Boolean) -> Unit,
+    onToggleAutoCoverDownload: (Boolean) -> Unit,
+    onDownloadMissingCovers: () -> Unit,
     onRescanAllFolders: () -> Unit,
+    onOpenOrganizer: () -> Unit,
     onOpenBatchImport: () -> Unit,
     onOpenQueue: () -> Unit,
     onToggleKeepBackgroundSession: () -> Unit,
@@ -144,6 +152,41 @@ fun SettingsScreen(
                             onCheckedChange = onToggleAutoMonitor,
                             testTag = "settings_auto_monitor_switch",
                         )
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = stringResource(R.string.auto_cover_download_title),
+                            subtitle = stringResource(R.string.auto_cover_download_desc),
+                            checked = coverDownloadState.autoDownloadEnabled,
+                            onCheckedChange = onToggleAutoCoverDownload,
+                            testTag = "settings_auto_cover_switch",
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        SettingsActionRow(
+                            icon = Icons.Rounded.ImageSearch,
+                            title = stringResource(R.string.download_missing_covers_title),
+                            subtitle = if (coverDownloadState.isDownloading && coverDownloadState.progress != null && coverDownloadState.progress.total > 0) {
+                                stringResource(
+                                    R.string.downloading_covers_progress,
+                                    coverDownloadState.progress.completed,
+                                    coverDownloadState.progress.total,
+                                )
+                            } else {
+                                stringResource(R.string.download_missing_covers_desc)
+                            },
+                            badgeText = when {
+                                coverDownloadState.isDownloading -> null
+                                coverDownloadState.missingCount > 0 -> stringResource(
+                                    R.string.covers_missing_badge,
+                                    coverDownloadState.missingCount,
+                                )
+                                else -> stringResource(R.string.covers_complete_badge)
+                            },
+                            badgeHighlighted = coverDownloadState.missingCount > 0,
+                            isLoading = coverDownloadState.isDownloading,
+                            enabled = !coverDownloadState.isDownloading,
+                            onClick = onDownloadMissingCovers,
+                            testTag = "settings_download_missing_covers_row",
+                        )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsActionRow(
                             icon = Icons.Rounded.Refresh,
@@ -155,6 +198,14 @@ fun SettingsScreen(
                             enabled = !isAutoSyncing && !isBatchScanning,
                             onClick = onRescanAllFolders,
                             testTag = "settings_rescan_row",
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        SettingsActionRow(
+                            icon = Icons.Rounded.TravelExplore,
+                            title = stringResource(R.string.organizer_title),
+                            subtitle = stringResource(R.string.organizer_subtitle),
+                            onClick = onOpenOrganizer,
+                            testTag = "settings_organizer_row",
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsActionRow(

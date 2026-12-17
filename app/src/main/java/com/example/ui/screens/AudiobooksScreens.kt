@@ -25,8 +25,12 @@ import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -685,10 +689,14 @@ fun LocalFolderDetailScreen(
     isPlaying: Boolean,
     onBack: () -> Unit,
     onSelectFilter: (LocalAudioFilter) -> Unit,
+    onEditCover: (LocalFolderBook) -> Unit,
+    onToggleFavoriteFolder: (LocalFolderBook) -> Unit,
     onRescan: (LocalFolderBook) -> Unit,
     onRemove: (LocalFolderBook) -> Unit,
     onResumeFolder: (LocalFolderBook) -> Unit,
     onPlayOrToggle: (EpisodeItem) -> Unit,
+    onToggleFavoriteTrack: (EpisodeItem) -> Unit,
+    onAddToPlaylist: (EpisodeItem) -> Unit,
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -734,6 +742,38 @@ fun LocalFolderDetailScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = { onToggleFavoriteFolder(folder) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("folder_detail_favorite_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (folder.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = stringResource(
+                                if (folder.isFavorite) R.string.unfavorite_cd else R.string.favorite_cd
+                            ),
+                            tint = if (folder.isFavorite) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { onEditCover(folder) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("folder_detail_cover_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ImageSearch,
+                            contentDescription = stringResource(R.string.search_cover_cd),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
                     IconButton(
                         onClick = { onRescan(folder) },
                         enabled = !state.isScanning,
@@ -786,12 +826,35 @@ fun LocalFolderDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PodcastArtwork(
-                            url = folder.coverUri,
-                            contentDescription = folder.title,
-                            cornerRadius = 18.dp,
-                            modifier = Modifier.size(96.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(96.dp)
+                                .clickable { onEditCover(folder) }
+                                .testTag("folder_detail_cover_art"),
+                        ) {
+                            PodcastArtwork(
+                                url = folder.coverUri,
+                                contentDescription = folder.title,
+                                cornerRadius = 18.dp,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                contentColor = MaterialTheme.colorScheme.primary,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ImageSearch,
+                                    contentDescription = stringResource(R.string.search_cover_cd),
+                                    modifier = Modifier
+                                        .padding(4.dp)
+                                        .size(14.dp),
+                                )
+                            }
+                        }
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -889,6 +952,9 @@ fun LocalFolderDetailScreen(
                 onPlayOrToggle = { onPlayOrToggle(track) },
                 onAddToQueue = null,
                 onRemoveFromQueue = null,
+                showArtwork = track.isShortAudio,
+                onToggleFavorite = { onToggleFavoriteTrack(track) },
+                onAddToPlaylist = { onAddToPlaylist(track) },
             )
         }
     }

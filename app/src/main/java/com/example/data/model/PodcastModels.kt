@@ -1,6 +1,8 @@
 package com.example.data.model
 
 const val SHORT_AUDIO_THRESHOLD_MS: Long = 10L * 60L * 1000L
+const val DEVICE_PODCAST_FEED_KEY: String = "device://scanned_podcasts"
+const val DEVICE_MUSIC_FEED_KEY: String = "device://scanned_music"
 
 data class PodcastShow(
     val feedUrl: String,
@@ -10,6 +12,7 @@ data class PodcastShow(
     val artworkUrl: String,
     val genre: String,
     val isSubscribed: Boolean = false,
+    val isFavorite: Boolean = false,
 )
 
 data class EpisodeItem(
@@ -31,6 +34,8 @@ data class EpisodeItem(
     val isLocal: Boolean = false,
     val trackNumber: Int = 0,
     val isShortAudio: Boolean = durationMs in 1L until SHORT_AUDIO_THRESHOLD_MS,
+    val isFavorite: Boolean = false,
+    val relativePath: String = "",
 ) {
     val effectiveArtworkUrl: String
         get() = artworkUrl.ifBlank { podcastArtworkUrl }
@@ -56,4 +61,21 @@ data class LocalFolderBook(
     val lastTrackTitle: String?,
     val lastPlayedAt: Long,
     val addedAt: Long,
+    val isFavorite: Boolean = false,
+)
+
+data class PlaylistItem(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val coverUri: String = "",
+    val trackCount: Int = 0,
+    val totalDurationMs: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+data class SystemTargetFolder(
+    val treeUri: String,
+    val displayName: String,
 )

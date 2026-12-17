@@ -17,25 +17,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,6 +58,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,10 +76,14 @@ import com.example.R
 import com.example.data.BatchFolderScanProgress
 import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
+import com.example.data.model.PlaylistItem
 import com.example.data.model.PodcastShow
+import com.example.ui.CoverDownloadUiState
 import com.example.ui.DetailUiState
 import com.example.ui.LibraryFilter
 import com.example.ui.components.BatchScanProgressBanner
+import com.example.ui.components.CoverDownloadBannerCard
+import com.example.ui.components.CreateOrRenamePlaylistDialog
 import com.example.ui.components.FolderAutoMonitorCard
 import com.example.ui.components.PodcastArtwork
 import com.example.ui.components.ThemeModeMenuButton
@@ -80,7 +94,12 @@ import com.example.ui.theme.AppThemeMode
 fun LibraryScreen(
     localFolders: List<LocalFolderBook>,
     shortTracks: List<EpisodeItem>,
+    localLongTracks: List<EpisodeItem>,
     subscribedShows: List<PodcastShow>,
+    playlists: List<PlaylistItem>,
+    favoriteEpisodes: List<EpisodeItem>,
+    favoritePodcasts: List<PodcastShow>,
+    favoriteFolders: List<LocalFolderBook>,
     inProgressEpisodes: List<EpisodeItem>,
     queuedEpisodes: List<EpisodeItem>,
     libraryFilter: LibraryFilter,
@@ -92,14 +111,23 @@ fun LibraryScreen(
     scanError: String?,
     autoMonitorEnabled: Boolean,
     isAutoSyncingFolders: Boolean,
+    coverDownloadState: CoverDownloadUiState,
     onSelectFilter: (LibraryFilter) -> Unit,
     onOpenBatchImport: () -> Unit,
+    onOpenOrganizer: () -> Unit,
     onOpenFolder: (LocalFolderBook) -> Unit,
     onResumeFolder: (LocalFolderBook) -> Unit,
     onPlayOrToggleEpisode: (EpisodeItem) -> Unit,
     onRemoveFromQueue: (String) -> Unit,
+    onToggleEpisodeFavorite: (EpisodeItem) -> Unit,
+    onAddToPlaylist: (EpisodeItem) -> Unit,
+    onOpenPlaylist: (PlaylistItem) -> Unit,
+    onPlayPlaylist: (PlaylistItem) -> Unit,
+    onCreatePlaylist: (name: String, description: String) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
     onToggleAutoMonitor: (Boolean) -> Unit,
     onRescanAllFolders: () -> Unit,
+    onDownloadMissingCovers: () -> Unit,
     onDismissImportStatus: () -> Unit,
     onDismissScanError: () -> Unit,
     onOpenShow: (PodcastShow) -> Unit,
@@ -108,6 +136,8 @@ fun LibraryScreen(
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -132,6 +162,19 @@ fun LibraryScreen(
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = onOpenOrganizer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("library_organizer_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.TravelExplore,
+                            contentDescription = stringResource(R.string.organizer_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
                     IconButton(
                         onClick = onRescanAllFolders,
                         enabled = !isAutoSyncingFolders && !isScanningFolders && localFolders.isNotEmpty(),
@@ -173,24 +216,27 @@ fun LibraryScreen(
 
         item(key = "library_underlined_tabs") {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
+                val tabs = listOf(
+                    LibraryFilter.AUDIOBOOKS to stringResource(R.string.library_tab_audiobooks),
+                    LibraryFilter.MUSIC to stringResource(R.string.library_tab_music),
+                    LibraryFilter.PODCASTS to stringResource(R.string.library_tab_podcasts),
+                    LibraryFilter.PLAYLISTS to stringResource(R.string.library_tab_playlists),
+                    LibraryFilter.FAVORITES to stringResource(R.string.library_tab_favorites),
+                    LibraryFilter.QUEUE to stringResource(R.string.library_tab_queue),
+                )
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val tabs = listOf(
-                        LibraryFilter.AUDIOBOOKS to stringResource(R.string.library_tab_audiobooks),
-                        LibraryFilter.MUSIC to stringResource(R.string.library_tab_music),
-                        LibraryFilter.PODCASTS to stringResource(R.string.library_tab_podcasts),
-                        LibraryFilter.QUEUE to stringResource(R.string.library_tab_queue),
-                    )
-                    tabs.forEach { (filter, label) ->
+                    items(tabs, key = { it.first.name }) { (filter, label) ->
                         val selected = libraryFilter == filter
                         Column(
                             modifier = Modifier
-                                .weight(1f)
+                                .widthIn(min = 82.dp)
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
                                 .clickable { onSelectFilter(filter) }
-                                .padding(top = 8.dp)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
                                 .testTag("library_tab_${filter.name}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -207,10 +253,10 @@ fun LibraryScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.75f)
+                                    .width(44.dp)
                                     .height(3.dp)
                                     .clip(CircleShape)
                                     .background(
@@ -237,6 +283,17 @@ fun LibraryScreen(
                     errorMessage = scanError,
                     onDismissStatus = onDismissImportStatus,
                     onDismissError = onDismissScanError,
+                )
+            }
+        }
+
+        if (coverDownloadState.isDownloading || coverDownloadState.missingCount > 0) {
+            item(key = "library_cover_download_banner") {
+                CoverDownloadBannerCard(
+                    isDownloading = coverDownloadState.isDownloading,
+                    progress = coverDownloadState.progress,
+                    missingCount = coverDownloadState.missingCount,
+                    onDownloadNow = onDownloadMissingCovers,
                 )
             }
         }
@@ -273,8 +330,8 @@ fun LibraryScreen(
                             },
                             title = stringResource(R.string.audiobooks_empty_title),
                             body = stringResource(R.string.audiobooks_empty_body),
-                            actionLabel = stringResource(R.string.add_multiple_folders_button),
-                            onAction = onOpenBatchImport,
+                            actionLabel = stringResource(R.string.scan_device_button),
+                            onAction = onOpenOrganizer,
                         )
                     }
                 }
@@ -294,8 +351,8 @@ fun LibraryScreen(
                             },
                             title = stringResource(R.string.short_tracks_section),
                             body = stringResource(R.string.short_tracks_empty),
-                            actionLabel = stringResource(R.string.add_multiple_folders_button),
-                            onAction = onOpenBatchImport,
+                            actionLabel = stringResource(R.string.scan_device_button),
+                            onAction = onOpenOrganizer,
                         )
                     }
                 } else {
@@ -307,21 +364,16 @@ fun LibraryScreen(
                             onPlayOrToggle = { onPlayOrToggleEpisode(track) },
                             onAddToQueue = null,
                             onRemoveFromQueue = null,
+                            showArtwork = true,
+                            onToggleFavorite = { onToggleEpisodeFavorite(track) },
+                            onAddToPlaylist = { onAddToPlaylist(track) },
                         )
                     }
                 }
             }
 
             LibraryFilter.PODCASTS -> {
-                if (subscribedShows.isNotEmpty()) {
-                    items(subscribedShows, key = { it.feedUrl }) { show ->
-                        PodcastShowCard(
-                            show = show,
-                            onClick = { onOpenShow(show) },
-                            onToggleSubscribe = { onToggleSubscribe(show) },
-                        )
-                    }
-                } else {
+                if (localLongTracks.isEmpty() && subscribedShows.isEmpty()) {
                     item(key = "library_podcasts_empty") {
                         EmptyStateCard(
                             icon = {
@@ -334,11 +386,92 @@ fun LibraryScreen(
                             },
                             title = stringResource(R.string.library_empty_title),
                             body = stringResource(R.string.library_empty_body),
-                            actionLabel = stringResource(R.string.tab_discover),
-                            onAction = onGoDiscover,
+                            actionLabel = stringResource(R.string.scan_device_button),
+                            onAction = onOpenOrganizer,
                         )
                     }
+                } else {
+                    if (localLongTracks.isNotEmpty()) {
+                        item(key = "lib_local_podcasts_header") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.local_podcasts_section)} (${localLongTracks.size})",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FilledTonalButton(
+                                    onClick = onOpenOrganizer,
+                                    shape = CircleShape,
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
+                                ) {
+                                    Text(text = stringResource(R.string.organizer_title))
+                                }
+                            }
+                        }
+                        items(localLongTracks, key = { "lib_long_${it.id}" }) { track ->
+                            EpisodeRowCard(
+                                episode = track,
+                                isCurrent = track.id == currentPlayingId,
+                                isPlaying = isPlaying && track.id == currentPlayingId,
+                                onPlayOrToggle = { onPlayOrToggleEpisode(track) },
+                                onAddToQueue = null,
+                                onRemoveFromQueue = null,
+                                showArtwork = true,
+                                onToggleFavorite = { onToggleEpisodeFavorite(track) },
+                                onAddToPlaylist = { onAddToPlaylist(track) },
+                            )
+                        }
+                    }
+
+                    if (subscribedShows.isNotEmpty()) {
+                        item(key = "lib_subscribed_podcasts_header") {
+                            Text(
+                                text = stringResource(R.string.subscribed_podcasts_section),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                        items(subscribedShows, key = { it.feedUrl }) { show ->
+                            PodcastShowCard(
+                                show = show,
+                                onClick = { onOpenShow(show) },
+                                onToggleSubscribe = { onToggleSubscribe(show) },
+                            )
+                        }
+                    }
                 }
+            }
+
+            LibraryFilter.PLAYLISTS -> {
+                playlistsLibraryItems(
+                    playlists = playlists,
+                    onOpenCreateDialog = { showCreatePlaylistDialog = true },
+                    onOpenPlaylist = onOpenPlaylist,
+                    onPlayPlaylist = onPlayPlaylist,
+                    onDeletePlaylist = onDeletePlaylist,
+                )
+            }
+
+            LibraryFilter.FAVORITES -> {
+                favoritesLibraryItems(
+                    favoriteEpisodes = favoriteEpisodes,
+                    favoriteFolders = favoriteFolders,
+                    favoritePodcasts = favoritePodcasts,
+                    currentPlayingId = currentPlayingId,
+                    isPlaying = isPlaying,
+                    onPlayOrToggleEpisode = onPlayOrToggleEpisode,
+                    onToggleEpisodeFavorite = onToggleEpisodeFavorite,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onOpenFolder = onOpenFolder,
+                    onResumeFolder = onResumeFolder,
+                    onOpenShow = onOpenShow,
+                    onToggleSubscribe = onToggleSubscribe,
+                )
             }
 
             LibraryFilter.QUEUE -> {
@@ -376,6 +509,9 @@ fun LibraryScreen(
                                 onPlayOrToggle = { onPlayOrToggleEpisode(episode) },
                                 onAddToQueue = null,
                                 onRemoveFromQueue = { onRemoveFromQueue(episode.id) },
+                                showArtwork = true,
+                                onToggleFavorite = { onToggleEpisodeFavorite(episode) },
+                                onAddToPlaylist = { onAddToPlaylist(episode) },
                             )
                         }
                     }
@@ -396,12 +532,25 @@ fun LibraryScreen(
                                 onPlayOrToggle = { onPlayOrToggleEpisode(episode) },
                                 onAddToQueue = null,
                                 onRemoveFromQueue = null,
+                                showArtwork = true,
+                                onToggleFavorite = { onToggleEpisodeFavorite(episode) },
+                                onAddToPlaylist = { onAddToPlaylist(episode) },
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showCreatePlaylistDialog) {
+        CreateOrRenamePlaylistDialog(
+            onConfirm = { name, desc ->
+                onCreatePlaylist(name, desc)
+                showCreatePlaylistDialog = false
+            },
+            onDismiss = { showCreatePlaylistDialog = false },
+        )
     }
 }
 
@@ -517,9 +666,13 @@ fun PodcastDetailScreen(
     isPlaying: Boolean,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onEditCover: (PodcastShow) -> Unit,
     onToggleSubscribe: (PodcastShow) -> Unit,
+    onToggleFavoriteShow: (PodcastShow) -> Unit,
     onPlayOrToggle: (EpisodeItem) -> Unit,
     onAddToQueue: (EpisodeItem) -> Unit,
+    onToggleFavoriteEpisode: (EpisodeItem) -> Unit,
+    onAddToPlaylist: (EpisodeItem) -> Unit,
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -555,23 +708,57 @@ fun PodcastDetailScreen(
                     )
                 }
 
-                IconButton(
-                    onClick = onRefresh,
-                    enabled = !state.isLoading,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("detail_refresh_button"),
-                ) {
-                    if (state.isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = { onToggleFavoriteShow(show) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("detail_favorite_button"),
+                    ) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.refresh_feed_cd),
+                            imageVector = if (show.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = stringResource(
+                                if (show.isFavorite) R.string.unfavorite_cd else R.string.favorite_cd
+                            ),
+                            tint = if (show.isFavorite) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
+                    }
+
+                    IconButton(
+                        onClick = { onEditCover(show) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("detail_edit_cover_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ImageSearch,
+                            contentDescription = stringResource(R.string.search_cover_cd),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !state.isLoading,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("detail_refresh_button"),
+                    ) {
+                        if (state.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.refresh_feed_cd),
+                            )
+                        }
                     }
                 }
             }
@@ -593,12 +780,35 @@ fun PodcastDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PodcastArtwork(
-                            url = show.artworkUrl,
-                            contentDescription = show.title,
-                            cornerRadius = 18.dp,
-                            modifier = Modifier.size(96.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(96.dp)
+                                .clickable { onEditCover(show) }
+                                .testTag("detail_cover_art"),
+                        ) {
+                            PodcastArtwork(
+                                url = show.artworkUrl,
+                                contentDescription = show.title,
+                                cornerRadius = 18.dp,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                contentColor = MaterialTheme.colorScheme.primary,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ImageSearch,
+                                    contentDescription = stringResource(R.string.search_cover_cd),
+                                    modifier = Modifier
+                                        .padding(4.dp)
+                                        .size(14.dp),
+                                )
+                            }
+                        }
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -741,6 +951,8 @@ fun PodcastDetailScreen(
                 onPlayOrToggle = { onPlayOrToggle(episode) },
                 onAddToQueue = { onAddToQueue(episode) },
                 onRemoveFromQueue = null,
+                onToggleFavorite = { onToggleFavoriteEpisode(episode) },
+                onAddToPlaylist = { onAddToPlaylist(episode) },
             )
         }
     }
@@ -755,6 +967,9 @@ fun EpisodeRowCard(
     onAddToQueue: (() -> Unit)?,
     onRemoveFromQueue: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    showArtwork: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
 ) {
     Card(
         onClick = onPlayOrToggle,
@@ -789,6 +1004,15 @@ fun EpisodeRowCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (showArtwork) {
+                    PodcastArtwork(
+                        url = episode.effectiveArtworkUrl,
+                        contentDescription = episode.title,
+                        cornerRadius = 10.dp,
+                        modifier = Modifier.size(46.dp),
+                    )
+                }
+
                 FilledIconButton(
                     onClick = onPlayOrToggle,
                     colors = IconButtonDefaults.filledIconButtonColors(
@@ -850,6 +1074,42 @@ fun EpisodeRowCard(
                                 modifier = Modifier.size(14.dp),
                             )
                         }
+                    }
+                }
+
+                if (onToggleFavorite != null) {
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("favorite_episode_${episode.id}"),
+                    ) {
+                        Icon(
+                            imageVector = if (episode.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = stringResource(
+                                if (episode.isFavorite) R.string.unfavorite_cd else R.string.favorite_cd
+                            ),
+                            tint = if (episode.isFavorite) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+
+                if (onAddToPlaylist != null) {
+                    IconButton(
+                        onClick = onAddToPlaylist,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("playlist_add_episode_${episode.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                            contentDescription = stringResource(R.string.add_to_playlist_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 

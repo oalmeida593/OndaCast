@@ -116,8 +116,10 @@ class LocalAudiobookScanner(
                 val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx).orEmpty() else ""
 
                 if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    count += countAudioFilesRecursive(treeUri, childId, depth + 1)
-                } else if (isAudioFile(displayName, mimeType)) {
+                    if (!isWhatsAppAudio(displayName, displayName)) {
+                        count += countAudioFilesRecursive(treeUri, childId, depth + 1)
+                    }
+                } else if (isAudioFile(displayName, mimeType) && !isWhatsAppAudio(displayName, displayName)) {
                     count++
                 }
             }
@@ -168,19 +170,23 @@ class LocalAudiobookScanner(
 
                     if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
                         val nextPrefix = if (relativePrefix.isBlank()) displayName else "$relativePrefix/$displayName"
-                        walkDirectory(childId, nextPrefix, depth + 1)
+                        if (!isWhatsAppAudio(displayName, nextPrefix)) {
+                            walkDirectory(childId, nextPrefix, depth + 1)
+                        }
                     } else if (isAudioFile(displayName, mimeType)) {
-                        val fileUri = DocumentsContract.buildDocumentUriUsingTree(folderUri, childId)
                         val sortKey = if (relativePrefix.isBlank()) displayName else "$relativePrefix/$displayName"
-                        audioEntries.add(
-                            ScannedAudioFile(
-                                docId = childId,
-                                uri = fileUri,
-                                displayName = displayName,
-                                relativePath = sortKey,
-                                lastModified = lastModified,
+                        if (!isWhatsAppAudio(displayName, sortKey)) {
+                            val fileUri = DocumentsContract.buildDocumentUriUsingTree(folderUri, childId)
+                            audioEntries.add(
+                                ScannedAudioFile(
+                                    docId = childId,
+                                    uri = fileUri,
+                                    displayName = displayName,
+                                    relativePath = sortKey,
+                                    lastModified = lastModified,
+                                )
                             )
-                        )
+                        }
                     } else if (folderImageUri.isBlank() && isCoverImage(displayName, mimeType)) {
                         folderImageUri = DocumentsContract.buildDocumentUriUsingTree(folderUri, childId).toString()
                     }
@@ -212,21 +218,29 @@ class LocalAudiobookScanner(
 
             val resolvedTitle: String
             val durationMs: Long
+            var trackCoverUri = ""
+            var trackArtist = ""
+            var trackAlbum = ""
             if (canReuseCached && cached != null) {
                 resolvedTitle = cached.title
                 durationMs = cached.durationMs
+                trackCoverUri = cached.artworkUrl
             } else {
                 val metadata = extractMetadata(
                     uri = file.uri,
-                    extractCover = extractedCoverUri.isBlank(),
+                    extractCover = extractedCoverUri.isBlank() || index < 20,
                     treeKey = treeKey,
+                    trackId = trackId,
                 )
+                trackArtist = metadata.author
+                trackAlbum = metadata.album
                 if (detectedAuthor.isBlank() && metadata.author.isNotBlank()) {
                     detectedAuthor = metadata.author
                 }
                 if (extractedCoverUri.isBlank() && metadata.coverFileUri.isNotBlank()) {
                     extractedCoverUri = metadata.coverFileUri
                 }
+                trackCoverUri = metadata.coverFileUri
                 val fallbackTitle = file.displayName.substringBeforeLast('.').ifBlank { "Faixa ${index + 1}" }
                 resolvedTitle = metadata.title.ifBlank { fallbackTitle }
                 durationMs = metadata.durationMs
@@ -234,6 +248,17 @@ class LocalAudiobookScanner(
 
             totalDuration += durationMs
             val isShort = durationMs in 1L until SHORT_AUDIO_THRESHOLD_MS
+            val metaDescription = buildString {
+                if (file.relativePath != file.displayName) {
+                    append(file.relativePath)
+                } else if (trackArtist.isNotBlank() && trackAlbum.isNotBlank()) {
+                    append("$trackArtist • $trackAlbum")
+                } else if (trackArtist.isNotBlank()) {
+                    append(trackArtist)
+                } else {
+                    append("Arquivo local • Faixa ${index + 1}")
+                }
+            }
 
             EpisodeItem(
                 id = trackId,
@@ -241,22 +266,23 @@ class LocalAudiobookScanner(
                 podcastTitle = folderDisplayName,
                 podcastArtworkUrl = extractedCoverUri,
                 title = resolvedTitle,
-                description = if (file.relativePath != file.displayName) file.relativePath else "Arquivo local • Faixa ${index + 1}",
+                description = metaDescription,
                 audioUrl = file.uri.toString(),
-                artworkUrl = extractedCoverUri,
+                artworkUrl = trackCoverUri.ifBlank { extractedCoverUri },
                 pubDate = "Faixa ${index + 1} de ${sortedFiles.size}",
                 publishedEpochMs = file.lastModified,
                 durationMs = durationMs,
                 isLocal = true,
                 trackNumber = index + 1,
                 isShortAudio = isShort,
+                relativePath = file.relativePath,
             )
         }
 
         val normalizedTracks = tracks.map { track ->
             track.copy(
-                podcastArtworkUrl = extractedCoverUri,
-                artworkUrl = extractedCoverUri,
+                podcastArtworkUrl = extractedCoverUri.ifBlank { track.podcastArtworkUrl },
+                artworkUrl = track.artworkUrl.ifBlank { extractedCoverUri },
             )
         }
 
@@ -318,6 +344,7 @@ class LocalAudiobookScanner(
         uri: Uri,
         extractCover: Boolean,
         treeKey: String,
+        trackId: String,
     ): ExtractedAudioMeta {
         val retriever = MediaMetadataRetriever()
         return try {
@@ -326,6 +353,7 @@ class LocalAudiobookScanner(
             val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
                 ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                 ?: ""
+            val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).orEmpty().trim()
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
 
@@ -334,7 +362,12 @@ class LocalAudiobookScanner(
                 val artBytes = retriever.embeddedPicture
                 if (artBytes != null && artBytes.isNotEmpty()) {
                     val coverDir = File(context.filesDir, "book_covers").apply { mkdirs() }
-                    val coverFile = File(coverDir, "${sha256Short(treeKey)}.jpg")
+                    val fileKey = if (durationMs in 1L until SHORT_AUDIO_THRESHOLD_MS) {
+                        "track_$trackId"
+                    } else {
+                        sha256Short(treeKey)
+                    }
+                    val coverFile = File(coverDir, "$fileKey.jpg")
                     coverFile.writeBytes(artBytes)
                     coverFileUri = Uri.fromFile(coverFile).toString()
                 }
@@ -343,6 +376,7 @@ class LocalAudiobookScanner(
             ExtractedAudioMeta(
                 title = title,
                 author = artist.trim(),
+                album = album,
                 durationMs = durationMs.coerceAtLeast(0L),
                 coverFileUri = coverFileUri,
             )
@@ -372,11 +406,23 @@ class LocalAudiobookScanner(
     private data class ExtractedAudioMeta(
         val title: String = "",
         val author: String = "",
+        val album: String = "",
         val durationMs: Long = 0L,
         val coverFileUri: String = "",
     )
 
-    companion object {
+        companion object {
+        private val whatsappRegex = Regex("(?i).*\\b(ptt|aud|vid)-\\d{8}-wa\\d+.*")
+
+        fun isWhatsAppAudio(nameOrPath: String, relativePath: String = ""): Boolean {
+            val combined = "$nameOrPath\n$relativePath".lowercase(Locale.US)
+            if (combined.contains("whatsapp") || combined.contains("com.whatsapp")) {
+                return true
+            }
+            return whatsappRegex.matches(nameOrPath.trim()) ||
+                whatsappRegex.matches(relativePath.trim())
+        }
+
         internal fun naturalCompare(a: String, b: String): Int {
             var i = 0
             var j = 0

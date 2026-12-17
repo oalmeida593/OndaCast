@@ -23,19 +23,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -71,8 +73,14 @@ import com.example.ui.components.formatDurationLabel
 import com.example.ui.theme.TileAudiobooksEnd
 import com.example.ui.theme.TileAudiobooksStart
 import com.example.ui.theme.TileContentColor
+import com.example.ui.theme.TileFavoritesEnd
+import com.example.ui.theme.TileFavoritesStart
 import com.example.ui.theme.TileMusicEnd
 import com.example.ui.theme.TileMusicStart
+import com.example.ui.theme.TilePlaylistsEnd
+import com.example.ui.theme.TilePlaylistsStart
+import com.example.ui.theme.TilePodcastsEnd
+import com.example.ui.theme.TilePodcastsStart
 import com.example.ui.theme.TileQueueEnd
 import com.example.ui.theme.TileQueueStart
 
@@ -80,11 +88,15 @@ import com.example.ui.theme.TileQueueStart
 fun HomeDashboardScreen(
     audiobooksState: AudiobooksUiState,
     featuredShows: List<PodcastShow>,
+    podcastsCount: Int,
+    playlistsCount: Int,
+    favoritesCount: Int,
     queueCount: Int,
     currentPlayingId: String?,
     isPlaying: Boolean,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenOrganizer: () -> Unit,
     onOpenBatchImport: () -> Unit,
     onOpenLibrarySection: (LibraryFilter) -> Unit,
     onResumeMostRecent: () -> Unit,
@@ -214,14 +226,105 @@ fun HomeDashboardScreen(
             }
         }
 
+        item(key = "home_collections") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.home_collections_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CollectionTileCard(
+                        title = stringResource(R.string.collection_audiobooks),
+                        count = audiobookFolders.size,
+                        icon = Icons.Rounded.Headphones,
+                        gradientColors = listOf(TileAudiobooksStart, TileAudiobooksEnd),
+                        onClick = { onOpenLibrarySection(LibraryFilter.AUDIOBOOKS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("collection_tile_audiobooks"),
+                    )
+                    CollectionTileCard(
+                        title = stringResource(R.string.collection_music),
+                        count = audiobooksState.shortTracks.size,
+                        icon = Icons.Rounded.MusicNote,
+                        gradientColors = listOf(TileMusicStart, TileMusicEnd),
+                        onClick = { onOpenLibrarySection(LibraryFilter.MUSIC) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("collection_tile_music"),
+                    )
+                    CollectionTileCard(
+                        title = stringResource(R.string.collection_podcasts),
+                        count = podcastsCount,
+                        icon = Icons.Rounded.Podcasts,
+                        gradientColors = listOf(TilePodcastsStart, TilePodcastsEnd),
+                        onClick = { onOpenLibrarySection(LibraryFilter.PODCASTS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("collection_tile_podcasts"),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CollectionTileCard(
+                        title = stringResource(R.string.collection_playlists),
+                        count = playlistsCount,
+                        icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                        gradientColors = listOf(TilePlaylistsStart, TilePlaylistsEnd),
+                        onClick = { onOpenLibrarySection(LibraryFilter.PLAYLISTS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("collection_tile_playlists"),
+                    )
+                    CollectionTileCard(
+                        title = stringResource(R.string.collection_favorites),
+                        count = favoritesCount,
+                        icon = Icons.Rounded.Favorite,
+                        gradientColors = listOf(TileFavoritesStart, TileFavoritesEnd),
+                        onClick = { onOpenLibrarySection(LibraryFilter.FAVORITES) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("collection_tile_favorites"),
+                    )
+                    CollectionTileCard(
+                        title = stringResource(R.string.collection_queue),
+                        count = queueCount,
+                        icon = Icons.Rounded.Star,
+                        gradientColors = listOf(TileQueueStart, TileQueueEnd),
+                        onClick = { onOpenLibrarySection(LibraryFilter.QUEUE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("collection_tile_queue"),
+                    )
+                }
+            }
+        }
+
         item(key = "home_featured_section") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val isLocalFeatured = recentTrack != null || topFolder != null
                 SectionHeaderRow(
                     title = stringResource(
-                        if (recentTrack != null) R.string.continue_listening_title else R.string.home_featured_title
+                        when {
+                            recentTrack != null -> R.string.continue_listening_title
+                            topFolder != null -> R.string.home_featured_title
+                            else -> R.string.featured_section
+                        }
                     ),
                     actionLabel = stringResource(R.string.home_see_all),
-                    onAction = { onOpenLibrarySection(LibraryFilter.AUDIOBOOKS) },
+                    onAction = {
+                        onOpenLibrarySection(
+                            if (isLocalFeatured) LibraryFilter.AUDIOBOOKS else LibraryFilter.PODCASTS
+                        )
+                    },
                 )
 
                 when {
@@ -271,103 +374,63 @@ fun HomeDashboardScreen(
             }
         }
 
-        item(key = "home_collections") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = stringResource(R.string.home_collections_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-
+        item(key = "home_organizer_card") {
+            Card(
+                onClick = onOpenOrganizer,
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_organizer_card"),
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CollectionTileCard(
-                        title = stringResource(R.string.collection_audiobooks),
-                        count = audiobookFolders.size,
-                        icon = Icons.Rounded.Headphones,
-                        gradientColors = listOf(TileAudiobooksStart, TileAudiobooksEnd),
-                        onClick = { onOpenLibrarySection(LibraryFilter.AUDIOBOOKS) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("collection_tile_audiobooks"),
-                    )
-                    CollectionTileCard(
-                        title = stringResource(R.string.collection_music),
-                        count = audiobooksState.shortTracks.size,
-                        icon = Icons.Rounded.MusicNote,
-                        gradientColors = listOf(TileMusicStart, TileMusicEnd),
-                        onClick = { onOpenLibrarySection(LibraryFilter.MUSIC) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("collection_tile_music"),
-                    )
-                    CollectionTileCard(
-                        title = stringResource(R.string.collection_queue),
-                        count = queueCount,
-                        icon = Icons.Rounded.Star,
-                        gradientColors = listOf(TileQueueStart, TileQueueEnd),
-                        onClick = { onOpenLibrarySection(LibraryFilter.QUEUE) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("collection_tile_queue"),
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        shape = CircleShape,
+                    ) {
+                        Box(modifier = Modifier.padding(10.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.TravelExplore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_organizer_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.home_organizer_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.home_organizer_title),
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
         }
 
-        if (audiobooksState.folders.isEmpty()) {
-            item(key = "home_import_prompt") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.audiobooks_empty_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.batch_import_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = onOpenBatchImport,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("home_add_folders_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CreateNewFolder,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.add_local_folder_button))
-                        }
-                    }
-                }
-            }
-        } else {
+        if (audiobooksState.folders.isNotEmpty()) {
             item(key = "home_local_folders_carousel") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeaderRow(

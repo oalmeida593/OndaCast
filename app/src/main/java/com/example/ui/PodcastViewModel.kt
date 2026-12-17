@@ -2,15 +2,21 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.BatchFolderScanProgress
+import com.example.data.MissingCoverDownloadProgress
 import com.example.data.PodcastRepository
 import com.example.data.local.PodcastDatabase
 import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
+import com.example.data.model.PlaylistItem
 import com.example.data.model.PodcastShow
+import com.example.data.model.SystemTargetFolder
+import com.example.data.remote.CoverArtCandidate
+import com.example.data.remote.CoverMediaKind
 import com.example.player.AppBehaviorPreferences
 import com.example.player.BackgroundProtectionHelper
 import com.example.player.PlaybackController
@@ -66,8 +72,37 @@ enum class LibraryFilter {
     AUDIOBOOKS,
     MUSIC,
     PODCASTS,
+    PLAYLISTS,
+    FAVORITES,
     QUEUE,
 }
+
+enum class OrganizerFilter {
+    ALL,
+    PODCAST_LONG,
+    MUSIC_SHORT,
+}
+
+data class MediaOrganizerUiState(
+    val isOpen: Boolean = false,
+    val isScanningDevice: Boolean = false,
+    val isMovingFiles: Boolean = false,
+    val allTracks: List<EpisodeItem> = emptyList(),
+    val selectedTrackIds: Set<String> = emptySet(),
+    val filter: OrganizerFilter = OrganizerFilter.ALL,
+    val searchQuery: String = "",
+    val podcastTargetFolder: SystemTargetFolder? = null,
+    val musicTargetFolder: SystemTargetFolder? = null,
+    val excludedWhatsAppCount: Int = 0,
+    val pendingDeleteIntentSender: IntentSender? = null,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null,
+)
+
+data class PlaylistDetailUiState(
+    val playlist: PlaylistItem? = null,
+    val tracks: List<EpisodeItem> = emptyList(),
+)
 
 data class PendingFolderCandidate(
     val uri: Uri,
@@ -105,6 +140,31 @@ data class LocalFolderDetailUiState(
     val errorMessage: String? = null,
 )
 
+sealed interface CoverPickerTarget {
+    data class Folder(val treeUri: String, val title: String, val author: String) : CoverPickerTarget
+    data class Podcast(val feedUrl: String, val title: String, val author: String) : CoverPickerTarget
+}
+
+data class CoverPickerUiState(
+    val target: CoverPickerTarget? = null,
+    val query: String = "",
+    val mediaKind: CoverMediaKind = CoverMediaKind.AUDIOBOOK,
+    val candidates: List<CoverArtCandidate> = emptyList(),
+    val isSearching: Boolean = false,
+    val isApplying: Boolean = false,
+    val errorMessage: String? = null,
+) {
+    val isOpen: Boolean get() = target != null
+}
+
+data class CoverDownloadUiState(
+    val autoDownloadEnabled: Boolean = true,
+    val isDownloading: Boolean = false,
+    val progress: MissingCoverDownloadProgress? = null,
+    val missingCount: Int = 0,
+    val statusMessage: String? = null,
+)
+
 class PodcastViewModel(application: Application) : AndroidViewModel(application) {
     private val database = PodcastDatabase.getInstance(application)
     private val repository = PodcastRepository(application, database.podcastDao())
@@ -130,6 +190,10 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private val _detailError = MutableStateFlow<String?>(null)
 
     private val _selectedFolderUri = MutableStateFlow<String?>(null)
+    private val _selectedPlaylistId = MutableStateFlow<String?>(null)
+    private val _playlistPickerEpisode = MutableStateFlow<EpisodeItem?>(null)
+    val playlistPickerEpisode: StateFlow<EpisodeItem?> = _playlistPickerEpisode.asStateFlow()
+
     private val _localFilter = MutableStateFlow(LocalAudioFilter.AUDIOBOOKS)
     private val _libraryFilter = MutableStateFlow(LibraryFilter.AUDIOBOOKS)
     val libraryFilter: StateFlow<LibraryFilter> = _libraryFilter.asStateFlow()
@@ -140,12 +204,28 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private val _importStatusMessage = MutableStateFlow<String?>(null)
     private val _autoMonitorEnabled = MutableStateFlow(behaviorPrefs.isAutoMonitorFoldersEnabled())
     private val _isAutoSyncing = MutableStateFlow(false)
+    private val _autoCoverDownloadEnabled = MutableStateFlow(behaviorPrefs.isAutoCoverDownloadEnabled())
+    private val _isDownloadingCovers = MutableStateFlow(false)
+    private val _coverDownloadProgress = MutableStateFlow<MissingCoverDownloadProgress?>(null)
+    private val _coverStatusMessage = MutableStateFlow<String?>(null)
+    private val _coverPickerState = MutableStateFlow(CoverPickerUiState())
+    val coverPickerState: StateFlow<CoverPickerUiState> = _coverPickerState.asStateFlow()
     private val _batchImportState = MutableStateFlow(BatchFolderImportUiState())
     val batchImportState: StateFlow<BatchFolderImportUiState> = _batchImportState.asStateFlow()
 
+    private val _organizerInternal = MutableStateFlow(
+        MediaOrganizerUiState(
+            podcastTargetFolder = repository.getPodcastTargetFolder(),
+            musicTargetFolder = repository.getMusicTargetFolder(),
+        )
+    )
+
     private var searchJob: Job? = null
+    private var coverSearchJob: Job? = null
     private var autoSyncJob: Job? = null
+    private var coverDownloadJob: Job? = null
     private var lastAutoSyncAtMs: Long = 0L
+    private var lastAutoCoverAtMs: Long = 0L
 
     val subscribedShows: StateFlow<List<PodcastShow>> =
         repository.observeSubscribedShows()
@@ -177,6 +257,59 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private val localShortTracksFlow: StateFlow<List<EpisodeItem>> =
         repository.observeAllLocalShortTracks()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val localLongTracks: StateFlow<List<EpisodeItem>> =
+        repository.observeAllLocalLongTracks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val allLocalTracksFlow: StateFlow<List<EpisodeItem>> =
+        repository.observeAllLocalTracks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val favoriteEpisodes: StateFlow<List<EpisodeItem>> =
+        repository.observeFavoriteEpisodes()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val favoritePodcasts: StateFlow<List<PodcastShow>> =
+        repository.observeFavoritePodcasts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val favoriteFolders: StateFlow<List<LocalFolderBook>> =
+        repository.observeFavoriteFolders()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val playlists: StateFlow<List<PlaylistItem>> =
+        repository.observePlaylists()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @Suppress("OPT_IN_USAGE")
+    private val selectedPlaylistTracks: StateFlow<List<EpisodeItem>> =
+        _selectedPlaylistId.flatMapLatest { playlistId ->
+            if (playlistId == null) flowOf(emptyList()) else repository.observePlaylistTracks(playlistId)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val playlistDetailState: StateFlow<PlaylistDetailUiState> = combine(
+        _selectedPlaylistId,
+        playlists,
+        selectedPlaylistTracks,
+    ) { playlistId, allPlaylists, tracks ->
+        val playlist = playlistId?.let { target -> allPlaylists.firstOrNull { it.id == target } }
+        PlaylistDetailUiState(
+            playlist = playlist,
+            tracks = tracks,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistDetailUiState())
+
+    val organizerState: StateFlow<MediaOrganizerUiState> = combine(
+        _organizerInternal,
+        allLocalTracksFlow,
+    ) { state, tracks ->
+        val validIds = tracks.map { it.id }.toSet()
+        state.copy(
+            allTracks = tracks,
+            selectedTrackIds = state.selectedTrackIds.intersect(validIds),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MediaOrganizerUiState())
 
     val audiobooksState: StateFlow<AudiobooksUiState> = combine(
         localFoldersFlow,
@@ -260,10 +393,21 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         _isDetailLoading,
         _detailError,
         subscribedShows,
-    ) { show, episodes, loading, error, subscribed ->
+        favoritePodcasts,
+    ) { values ->
+        val show = values[0] as PodcastShow?
+        @Suppress("UNCHECKED_CAST")
+        val episodes = values[1] as List<EpisodeItem>
+        val loading = values[2] as Boolean
+        val error = values[3] as String?
+        @Suppress("UNCHECKED_CAST")
+        val subscribed = values[4] as List<PodcastShow>
+        @Suppress("UNCHECKED_CAST")
+        val favorites = values[5] as List<PodcastShow>
         val syncedShow = show?.let { s ->
             val isSub = subscribed.any { it.feedUrl == s.feedUrl }
-            s.copy(isSubscribed = isSub)
+            val isFav = favorites.any { it.feedUrl == s.feedUrl }
+            s.copy(isSubscribed = isSub, isFavorite = isFav)
         }
         DetailUiState(
             show = syncedShow,
@@ -283,14 +427,56 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.playbackState
 
+    val coverDownloadState: StateFlow<CoverDownloadUiState> = combine(
+        _autoCoverDownloadEnabled,
+        _isDownloadingCovers,
+        _coverDownloadProgress,
+        _coverStatusMessage,
+        localFoldersFlow,
+        allLocalTracksFlow,
+        subscribedShows,
+    ) { values ->
+        val autoEnabled = values[0] as Boolean
+        val isDownloading = values[1] as Boolean
+        val progress = values[2] as MissingCoverDownloadProgress?
+        val statusMsg = values[3] as String?
+        @Suppress("UNCHECKED_CAST")
+        val folders = values[4] as List<LocalFolderBook>
+        @Suppress("UNCHECKED_CAST")
+        val allLocalTracks = values[5] as List<EpisodeItem>
+        @Suppress("UNCHECKED_CAST")
+        val podcasts = values[6] as List<PodcastShow>
+
+        val missingFolders = folders.count { repository.isCoverMissing(it.coverUri) }
+        val missingTracks = allLocalTracks.count { repository.isCoverMissing(it.artworkUrl) }
+        val missingPodcasts = podcasts.count { repository.isCoverMissing(it.artworkUrl) }
+
+        CoverDownloadUiState(
+            autoDownloadEnabled = autoEnabled,
+            isDownloading = isDownloading,
+            progress = progress,
+            missingCount = missingFolders + missingTracks + missingPodcasts,
+            statusMessage = statusMsg,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoverDownloadUiState())
+
     init {
         playbackController.connect()
+        viewModelScope.launch {
+            try {
+                val resolved = repository.resolveFeaturedShowCovers()
+                _discoverState.update { it.copy(featuredShows = resolved) }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun selectTab(tab: PodcastTab) {
         _selectedTab.value = tab
         _selectedShow.value = null
         _selectedFolderUri.value = null
+        _selectedPlaylistId.value = null
+        _organizerInternal.update { it.copy(isOpen = false) }
     }
 
     fun openLibrarySection(filter: LibraryFilter) {
@@ -298,6 +484,411 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         _selectedTab.value = PodcastTab.LIBRARY
         _selectedShow.value = null
         _selectedFolderUri.value = null
+        _selectedPlaylistId.value = null
+        _organizerInternal.update { it.copy(isOpen = false) }
+    }
+
+    fun openOrganizer() {
+        _selectedShow.value = null
+        _selectedFolderUri.value = null
+        _selectedPlaylistId.value = null
+        _organizerInternal.update {
+            it.copy(
+                isOpen = true,
+                podcastTargetFolder = repository.getPodcastTargetFolder(),
+                musicTargetFolder = repository.getMusicTargetFolder(),
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun closeOrganizer() {
+        _organizerInternal.update { it.copy(isOpen = false, errorMessage = null, statusMessage = null) }
+    }
+
+    fun scanAllDeviceAudio() {
+        viewModelScope.launch {
+            _organizerInternal.update {
+                it.copy(isScanningDevice = true, errorMessage = null, statusMessage = null)
+            }
+            try {
+                val summary = repository.scanAllDeviceAudio()
+                val whatsappNote = if (summary.excludedWhatsAppCount > 0) {
+                    " ${summary.excludedWhatsAppCount} áudios do WhatsApp ocultos."
+                } else {
+                    " Áudios do WhatsApp ignorados automaticamente."
+                }
+                _organizerInternal.update {
+                    it.copy(
+                        isScanningDevice = false,
+                        excludedWhatsAppCount = summary.excludedWhatsAppCount,
+                        statusMessage = "${summary.totalTracks} áudios do aparelho (${summary.podcastCount} podcasts 10+ min, ${summary.musicCount} músicas < 10 min).$whatsappNote",
+                    )
+                }
+                if (_autoCoverDownloadEnabled.value && summary.totalTracks > 0) {
+                    launchMissingCoversDownload(showNoChangeNotice = false, bypassCooldown = true)
+                }
+            } catch (e: Exception) {
+                _organizerInternal.update {
+                    it.copy(
+                        isScanningDevice = false,
+                        errorMessage = e.message ?: "Não foi possível escanear os áudios do aparelho.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun setOrganizerFilter(filter: OrganizerFilter) {
+        _organizerInternal.update { it.copy(filter = filter) }
+    }
+
+    fun setOrganizerSearchQuery(query: String) {
+        _organizerInternal.update { it.copy(searchQuery = query) }
+    }
+
+    fun toggleOrganizerTrackSelection(episodeId: String) {
+        _organizerInternal.update { state ->
+            val updated = if (episodeId in state.selectedTrackIds) {
+                state.selectedTrackIds - episodeId
+            } else {
+                state.selectedTrackIds + episodeId
+            }
+            state.copy(selectedTrackIds = updated)
+        }
+    }
+
+    fun selectAllOrganizerVisible(visibleIds: List<String>, select: Boolean) {
+        _organizerInternal.update { state ->
+            val updated = if (select) {
+                state.selectedTrackIds + visibleIds
+            } else {
+                state.selectedTrackIds - visibleIds.toSet()
+            }
+            state.copy(selectedTrackIds = updated)
+        }
+    }
+
+    fun clearOrganizerSelection() {
+        _organizerInternal.update { it.copy(selectedTrackIds = emptySet()) }
+    }
+
+    private fun takeReadWriteUriPermission(treeUri: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        try {
+            resolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: SecurityException) {
+            try {
+                resolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+            }
+        }
+    }
+
+    fun savePodcastTargetFolder(treeUri: Uri) {
+        takeReadWriteUriPermission(treeUri)
+        val saved = repository.savePodcastTargetFolder(treeUri)
+        _organizerInternal.update {
+            it.copy(
+                podcastTargetFolder = saved,
+                statusMessage = "Pasta padrão de Podcasts (10+ min): \"${saved.displayName}\".",
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun saveMusicTargetFolder(treeUri: Uri) {
+        takeReadWriteUriPermission(treeUri)
+        val saved = repository.saveMusicTargetFolder(treeUri)
+        _organizerInternal.update {
+            it.copy(
+                musicTargetFolder = saved,
+                statusMessage = "Pasta padrão de Músicas (< 10 min): \"${saved.displayName}\".",
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun moveSelectedToPodcastFolder() {
+        val target = _organizerInternal.value.podcastTargetFolder
+        if (target == null) {
+            _organizerInternal.update {
+                it.copy(errorMessage = "Escolha primeiro a pasta do sistema para Podcasts (10+ min).")
+            }
+            return
+        }
+        val tracks = resolveSelectedTracks()
+        moveTracksToFolderInternal(tracks, Uri.parse(target.treeUri), target.displayName)
+    }
+
+    fun moveSelectedToMusicFolder() {
+        val target = _organizerInternal.value.musicTargetFolder
+        if (target == null) {
+            _organizerInternal.update {
+                it.copy(errorMessage = "Escolha primeiro a pasta do sistema para Músicas (< 10 min).")
+            }
+            return
+        }
+        val tracks = resolveSelectedTracks()
+        moveTracksToFolderInternal(tracks, Uri.parse(target.treeUri), target.displayName)
+    }
+
+    fun moveSelectedToCustomFolder(treeUri: Uri) {
+        takeReadWriteUriPermission(treeUri)
+        val displayName = repository.resolveTreeDisplayName(treeUri)
+        val tracks = resolveSelectedTracks()
+        moveTracksToFolderInternal(tracks, treeUri, displayName)
+    }
+
+    fun autoOrganizeByDuration() {
+        val podcastFolder = _organizerInternal.value.podcastTargetFolder
+        val musicFolder = _organizerInternal.value.musicTargetFolder
+        if (podcastFolder == null && musicFolder == null) {
+            _organizerInternal.update {
+                it.copy(errorMessage = "Defina ao menos uma pasta do sistema (Podcasts ou Músicas) antes de auto-organizar.")
+            }
+            return
+        }
+
+        val pool = resolveSelectedTracks().ifEmpty { allLocalTracksFlow.value }
+        if (pool.isEmpty()) {
+            _organizerInternal.update {
+                it.copy(errorMessage = "Escaneie os áudios do celular primeiro.")
+            }
+            return
+        }
+
+        val longTracks = if (podcastFolder != null) pool.filter { !it.isShortAudio } else emptyList()
+        val shortTracks = if (musicFolder != null) pool.filter { it.isShortAudio } else emptyList()
+        if (longTracks.isEmpty() && shortTracks.isEmpty()) {
+            _organizerInternal.update {
+                it.copy(errorMessage = "Nenhum áudio correspondente às pastas configuradas foi encontrado.")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _organizerInternal.update { it.copy(isMovingFiles = true, errorMessage = null, statusMessage = null) }
+            try {
+                var movedTotal = 0
+                var failedTotal = 0
+                var pendingSender: IntentSender? = null
+
+                if (longTracks.isNotEmpty() && podcastFolder != null) {
+                    val res = repository.moveTracksToSystemFolder(
+                        tracks = longTracks,
+                        targetTreeUri = Uri.parse(podcastFolder.treeUri),
+                        targetDisplayName = podcastFolder.displayName,
+                    )
+                    movedTotal += res.movedTracks.size
+                    failedTotal += res.failedCount
+                    if (res.pendingDeleteIntentSender != null) {
+                        pendingSender = res.pendingDeleteIntentSender
+                    }
+                }
+
+                if (shortTracks.isNotEmpty() && musicFolder != null) {
+                    val res = repository.moveTracksToSystemFolder(
+                        tracks = shortTracks,
+                        targetTreeUri = Uri.parse(musicFolder.treeUri),
+                        targetDisplayName = musicFolder.displayName,
+                    )
+                    movedTotal += res.movedTracks.size
+                    failedTotal += res.failedCount
+                    if (pendingSender == null && res.pendingDeleteIntentSender != null) {
+                        pendingSender = res.pendingDeleteIntentSender
+                    }
+                }
+
+                val summary = buildString {
+                    append("$movedTotal arquivo(s) organizados por duração.")
+                    if (failedTotal > 0) append(" $failedTotal falha(s).")
+                }
+                _organizerInternal.update {
+                    it.copy(
+                        isMovingFiles = false,
+                        selectedTrackIds = emptySet(),
+                        pendingDeleteIntentSender = pendingSender,
+                        statusMessage = summary,
+                    )
+                }
+            } catch (e: Exception) {
+                _organizerInternal.update {
+                    it.copy(
+                        isMovingFiles = false,
+                        errorMessage = e.message ?: "Erro ao organizar arquivos.",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun resolveSelectedTracks(): List<EpisodeItem> {
+        val selected = _organizerInternal.value.selectedTrackIds
+        if (selected.isEmpty()) return emptyList()
+        return allLocalTracksFlow.value.filter { it.id in selected }
+    }
+
+    private fun moveTracksToFolderInternal(
+        tracks: List<EpisodeItem>,
+        targetTreeUri: Uri,
+        targetDisplayName: String,
+    ) {
+        if (tracks.isEmpty()) {
+            _organizerInternal.update {
+                it.copy(errorMessage = "Selecione ao menos 1 áudio para mover.")
+            }
+            return
+        }
+        viewModelScope.launch {
+            _organizerInternal.update { it.copy(isMovingFiles = true, errorMessage = null, statusMessage = null) }
+            try {
+                val res = repository.moveTracksToSystemFolder(
+                    tracks = tracks,
+                    targetTreeUri = targetTreeUri,
+                    targetDisplayName = targetDisplayName,
+                )
+                val msg = buildString {
+                    append("${res.movedTracks.size} arquivo(s) movido(s) para \"$targetDisplayName\".")
+                    if (res.skippedAlreadyThereCount > 0) {
+                        append(" ${res.skippedAlreadyThereCount} já estavam na pasta.")
+                    }
+                    if (res.failedCount > 0) {
+                        append(" ${res.failedCount} não puderam ser movidos.")
+                    }
+                }
+                _organizerInternal.update {
+                    it.copy(
+                        isMovingFiles = false,
+                        selectedTrackIds = emptySet(),
+                        pendingDeleteIntentSender = res.pendingDeleteIntentSender,
+                        statusMessage = msg,
+                    )
+                }
+            } catch (e: Exception) {
+                _organizerInternal.update {
+                    it.copy(
+                        isMovingFiles = false,
+                        errorMessage = e.message ?: "Não foi possível mover os arquivos selecionados.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun consumePendingDeleteIntentSender() {
+        _organizerInternal.update { it.copy(pendingDeleteIntentSender = null) }
+    }
+
+    fun onMediaStoreDeleteResult(deleted: Boolean) {
+        _organizerInternal.update {
+            it.copy(
+                pendingDeleteIntentSender = null,
+                statusMessage = if (deleted) {
+                    "Arquivos movidos e originais removidos da pasta anterior."
+                } else {
+                    "Arquivos copiados para a pasta de destino; originais mantidos."
+                },
+            )
+        }
+    }
+
+    fun clearOrganizerMessages() {
+        _organizerInternal.update { it.copy(statusMessage = null, errorMessage = null) }
+    }
+
+    // Favorites
+    fun toggleEpisodeFavorite(episode: EpisodeItem) {
+        viewModelScope.launch {
+            repository.toggleEpisodeFavorite(episode)
+        }
+    }
+
+    fun togglePodcastFavorite(show: PodcastShow) {
+        viewModelScope.launch {
+            repository.togglePodcastFavorite(show)
+        }
+    }
+
+    fun toggleFolderFavorite(folder: LocalFolderBook) {
+        viewModelScope.launch {
+            repository.toggleFolderFavorite(folder)
+        }
+    }
+
+    // Playlists
+    fun openPlaylist(playlist: PlaylistItem) {
+        _selectedShow.value = null
+        _selectedFolderUri.value = null
+        _organizerInternal.update { it.copy(isOpen = false) }
+        _selectedPlaylistId.value = playlist.id
+    }
+
+    fun closePlaylist() {
+        _selectedPlaylistId.value = null
+    }
+
+    fun openAddToPlaylistDialog(episode: EpisodeItem) {
+        _playlistPickerEpisode.value = episode
+    }
+
+    fun dismissAddToPlaylistDialog() {
+        _playlistPickerEpisode.value = null
+    }
+
+    fun createPlaylist(
+        name: String,
+        description: String = "",
+        initialEpisode: EpisodeItem? = null,
+    ) {
+        viewModelScope.launch {
+            repository.createPlaylist(name, description, initialEpisode)
+            if (initialEpisode != null) {
+                _playlistPickerEpisode.value = null
+            }
+        }
+    }
+
+    fun renamePlaylist(playlistId: String, name: String, description: String = "") {
+        viewModelScope.launch {
+            repository.renamePlaylist(playlistId, name, description)
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        viewModelScope.launch {
+            repository.deletePlaylist(playlistId)
+            if (_selectedPlaylistId.value == playlistId) {
+                _selectedPlaylistId.value = null
+            }
+        }
+    }
+
+    fun addEpisodeToPlaylist(playlistId: String, episode: EpisodeItem) {
+        viewModelScope.launch {
+            repository.addEpisodeToPlaylist(playlistId, episode)
+            _playlistPickerEpisode.value = null
+        }
+    }
+
+    fun removeEpisodeFromPlaylist(playlistId: String, episodeId: String) {
+        viewModelScope.launch {
+            repository.removeEpisodeFromPlaylist(playlistId, episodeId)
+        }
+    }
+
+    fun playPlaylist(playlist: PlaylistItem) {
+        viewModelScope.launch {
+            val tracks = repository.getTracksForPlaylist(playlist.id)
+            if (tracks.isEmpty()) return@launch
+            playbackController.playEpisode(tracks.first())
+            tracks.drop(1).forEach { track ->
+                repository.addToQueue(track)
+            }
+        }
     }
 
     fun selectLocalFilter(filter: LocalAudioFilter) {
@@ -473,14 +1064,241 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setAutoCoverDownloadEnabled(enabled: Boolean) {
+        behaviorPrefs.setAutoCoverDownloadEnabled(enabled)
+        _autoCoverDownloadEnabled.value = enabled
+        if (enabled) {
+            launchMissingCoversDownload(showNoChangeNotice = false, bypassCooldown = true)
+        }
+    }
+
+    fun downloadMissingCoversNow() {
+        launchMissingCoversDownload(showNoChangeNotice = true, bypassCooldown = true)
+    }
+
+    fun clearCoverStatusMessage() {
+        _coverStatusMessage.value = null
+    }
+
     fun onAppForegrounded() {
         playbackController.refreshBatteryOptimizationStatus()
-        if (!_autoMonitorEnabled.value) return
-        launchLocalFoldersSync(showNoChangeNotice = false, bypassCooldown = false)
+        if (_autoMonitorEnabled.value) {
+            launchLocalFoldersSync(showNoChangeNotice = false, bypassCooldown = false)
+        }
+        if (_autoCoverDownloadEnabled.value) {
+            launchMissingCoversDownload(showNoChangeNotice = false, bypassCooldown = false)
+        }
     }
 
     fun rescanAllLocalFoldersNow() {
         launchLocalFoldersSync(showNoChangeNotice = true, bypassCooldown = true)
+    }
+
+    private fun launchMissingCoversDownload(
+        showNoChangeNotice: Boolean,
+        bypassCooldown: Boolean,
+    ) {
+        if (_isDownloadingCovers.value || coverDownloadJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        if (!bypassCooldown && now - lastAutoCoverAtMs < AUTO_SYNC_COOLDOWN_MS) return
+
+        coverDownloadJob = viewModelScope.launch {
+            _isDownloadingCovers.value = true
+            _coverDownloadProgress.value = null
+            try {
+                val result = repository.downloadMissingCovers { progress ->
+                    _coverDownloadProgress.value = progress
+                }
+                lastAutoCoverAtMs = System.currentTimeMillis()
+                if (result.downloadedCount > 0) {
+                    val msg = if (result.downloadedCount == 1) {
+                        "1 capa baixada automaticamente."
+                    } else {
+                        "${result.downloadedCount} capas baixadas automaticamente."
+                    }
+                    _coverStatusMessage.value = msg
+                    if (showNoChangeNotice) {
+                        _importStatusMessage.value = msg
+                    }
+                } else if (showNoChangeNotice) {
+                    val msg = if (result.totalChecked == 0) {
+                        "Todas as capas já estão preenchidas."
+                    } else {
+                        "Nenhuma nova capa encontrada para os ${result.totalChecked} itens faltantes."
+                    }
+                    _coverStatusMessage.value = msg
+                    _importStatusMessage.value = msg
+                }
+            } catch (_: Exception) {
+                if (showNoChangeNotice) {
+                    _coverStatusMessage.value = "Não foi possível baixar capas agora. Verifique a internet."
+                }
+            } finally {
+                _isDownloadingCovers.value = false
+                _coverDownloadProgress.value = null
+            }
+        }
+    }
+
+    fun openCoverPickerForFolder(folder: LocalFolderBook) {
+        val kind = if (folder.audiobookTrackCount > 0) {
+            CoverMediaKind.AUDIOBOOK
+        } else {
+            CoverMediaKind.MUSIC
+        }
+        val cleanAuthor = folder.author
+            .takeIf { !it.startsWith("Pasta local", ignoreCase = true) }
+            .orEmpty()
+        val initialQuery = listOf(folder.title, cleanAuthor)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        _coverPickerState.value = CoverPickerUiState(
+            target = CoverPickerTarget.Folder(folder.treeUri, folder.title, folder.author),
+            query = initialQuery,
+            mediaKind = kind,
+            isSearching = true,
+        )
+        executeCoverCandidateSearch(initialQuery, kind)
+    }
+
+    fun openCoverPickerForPodcast(show: PodcastShow) {
+        val initialQuery = listOf(show.title, show.author)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        _coverPickerState.value = CoverPickerUiState(
+            target = CoverPickerTarget.Podcast(show.feedUrl, show.title, show.author),
+            query = initialQuery,
+            mediaKind = CoverMediaKind.PODCAST,
+            isSearching = true,
+        )
+        executeCoverCandidateSearch(initialQuery, CoverMediaKind.PODCAST)
+    }
+
+    fun updateCoverSearchQuery(query: String) {
+        _coverPickerState.update { it.copy(query = query, errorMessage = null) }
+        coverSearchJob?.cancel()
+        if (query.isBlank()) {
+            _coverPickerState.update { it.copy(candidates = emptyList(), isSearching = false) }
+            return
+        }
+        val kind = _coverPickerState.value.mediaKind
+        coverSearchJob = viewModelScope.launch {
+            delay(450L)
+            executeCoverCandidateSearch(query, kind)
+        }
+    }
+
+    fun selectCoverMediaKind(kind: CoverMediaKind) {
+        val query = _coverPickerState.value.query
+        _coverPickerState.update { it.copy(mediaKind = kind, errorMessage = null) }
+        if (query.isNotBlank()) {
+            executeCoverCandidateSearch(query, kind)
+        }
+    }
+
+    fun submitCoverSearch() {
+        val state = _coverPickerState.value
+        if (state.query.isBlank()) return
+        executeCoverCandidateSearch(state.query, state.mediaKind)
+    }
+
+    private fun executeCoverCandidateSearch(query: String, mediaKind: CoverMediaKind) {
+        coverSearchJob?.cancel()
+        coverSearchJob = viewModelScope.launch {
+            _coverPickerState.update { it.copy(isSearching = true, errorMessage = null) }
+            try {
+                val results = repository.searchCoverCandidates(query, mediaKind)
+                _coverPickerState.update {
+                    it.copy(
+                        candidates = results,
+                        isSearching = false,
+                        errorMessage = if (results.isEmpty()) {
+                            "Nenhuma capa encontrada para \"$query\"."
+                        } else {
+                            null
+                        },
+                    )
+                }
+            } catch (_: Exception) {
+                _coverPickerState.update {
+                    it.copy(
+                        isSearching = false,
+                        errorMessage = "Erro ao buscar capas. Verifique sua conexão.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyCoverCandidate(candidate: CoverArtCandidate) {
+        val target = _coverPickerState.value.target ?: return
+        viewModelScope.launch {
+            _coverPickerState.update { it.copy(isApplying = true, errorMessage = null) }
+            val success = when (target) {
+                is CoverPickerTarget.Folder -> repository.applyCoverToFolder(target.treeUri, candidate.imageUrl)
+                is CoverPickerTarget.Podcast -> {
+                    val savedUri = repository.applyCoverToPodcast(target.feedUrl, candidate.imageUrl)
+                    if (savedUri != null) {
+                        val updated = _selectedShow.value
+                        if (updated != null && updated.feedUrl == target.feedUrl) {
+                            _selectedShow.value = updated.copy(artworkUrl = savedUri)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            if (success) {
+                _coverPickerState.value = CoverPickerUiState()
+                _coverStatusMessage.value = "Capa aplicada (${candidate.source.displayLabel})."
+            } else {
+                _coverPickerState.update {
+                    it.copy(
+                        isApplying = false,
+                        errorMessage = "Não foi possível baixar esta imagem. Tente outra opção.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyPickedCoverFromDevice(pickedUri: Uri) {
+        val target = _coverPickerState.value.target ?: return
+        viewModelScope.launch {
+            _coverPickerState.update { it.copy(isApplying = true, errorMessage = null) }
+            val success = when (target) {
+                is CoverPickerTarget.Folder -> repository.applyCustomCoverToFolder(target.treeUri, pickedUri)
+                is CoverPickerTarget.Podcast -> {
+                    val savedUri = repository.applyCustomCoverToPodcast(target.feedUrl, pickedUri)
+                    if (savedUri != null) {
+                        val updated = _selectedShow.value
+                        if (updated != null && updated.feedUrl == target.feedUrl) {
+                            _selectedShow.value = updated.copy(artworkUrl = savedUri)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            if (success) {
+                _coverPickerState.value = CoverPickerUiState()
+                _coverStatusMessage.value = "Capa personalizada aplicada."
+            } else {
+                _coverPickerState.update {
+                    it.copy(
+                        isApplying = false,
+                        errorMessage = "Não foi possível ler a imagem selecionada.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissCoverPicker() {
+        coverSearchJob?.cancel()
+        _coverPickerState.value = CoverPickerUiState()
     }
 
     fun refreshBatteryOptimizationStatus() {
@@ -535,6 +1353,8 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     fun openLocalFolder(folder: LocalFolderBook) {
         _folderScanError.value = null
+        _selectedPlaylistId.value = null
+        _organizerInternal.update { it.copy(isOpen = false) }
         _folderDetailFilter.value = if (folder.audiobookTrackCount > 0) {
             LocalAudioFilter.AUDIOBOOKS
         } else {
@@ -638,6 +1458,8 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     fun openShow(show: PodcastShow) {
         _selectedFolderUri.value = null
+        _selectedPlaylistId.value = null
+        _organizerInternal.update { it.copy(isOpen = false) }
         _selectedShow.value = show
         _detailError.value = null
         refreshSelectedShow()

@@ -2,16 +2,28 @@ package com.example.data
 
 import android.content.Context
 import android.net.Uri
+import com.example.data.local.DeviceMediaOrganizer
 import com.example.data.local.FolderInspectionResult
 import com.example.data.local.LocalAudiobookScanner
+import com.example.data.local.MoveFilesResult
+import com.example.data.local.PlaylistEntity
+import com.example.data.local.PlaylistTrackEntity
 import com.example.data.local.PodcastDao
 import com.example.data.local.toDomain
 import com.example.data.local.toEntity
+import com.example.data.model.DEVICE_MUSIC_FEED_KEY
+import com.example.data.model.DEVICE_PODCAST_FEED_KEY
 import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
+import com.example.data.model.PlaylistItem
 import com.example.data.model.PodcastShow
+import com.example.data.model.SystemTargetFolder
+import com.example.data.remote.CoverArtCandidate
+import com.example.data.remote.CoverArtManager
+import com.example.data.remote.CoverMediaKind
 import com.example.data.remote.ItunesSearchApi
 import com.example.data.remote.RssFeedParser
+import com.example.player.AppBehaviorPreferences
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
@@ -47,10 +59,31 @@ data class AutoSyncFoldersResult(
     val updatedFolderTitles: List<String> = emptyList(),
 )
 
+data class MissingCoverDownloadProgress(
+    val total: Int,
+    val completed: Int,
+    val downloaded: Int,
+)
+
+data class MissingCoverDownloadResult(
+    val totalChecked: Int,
+    val downloadedCount: Int,
+)
+
+data class DeviceScanSummary(
+    val totalTracks: Int,
+    val podcastCount: Int,
+    val musicCount: Int,
+    val excludedWhatsAppCount: Int,
+)
+
 class PodcastRepository(
     context: Context,
     private val dao: PodcastDao,
 ) {
+    private val appContext = context.applicationContext
+    private val behaviorPrefs = AppBehaviorPreferences(appContext)
+
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -70,7 +103,9 @@ class PodcastRepository(
         .create(ItunesSearchApi::class.java)
 
     private val rssFeedParser = RssFeedParser(okHttpClient)
-    private val localScanner = LocalAudiobookScanner(context.applicationContext)
+    private val localScanner = LocalAudiobookScanner(appContext)
+    private val deviceMediaOrganizer = DeviceMediaOrganizer(appContext)
+    private val coverArtManager = CoverArtManager(appContext, okHttpClient, moshi)
 
     val featuredShows: List<PodcastShow> = listOf(
         PodcastShow(
@@ -144,6 +179,30 @@ class PodcastRepository(
     fun observeAllLocalShortTracks(): Flow<List<EpisodeItem>> =
         dao.observeAllLocalShortTracks().map { list -> list.map { it.toDomain() } }
 
+    fun observeAllLocalLongTracks(): Flow<List<EpisodeItem>> =
+        dao.observeAllLocalLongTracks().map { list -> list.map { it.toDomain() } }
+
+    fun observeAllLocalTracks(): Flow<List<EpisodeItem>> =
+        dao.observeAllLocalTracks().map { list -> list.map { it.toDomain() } }
+
+    fun observeFavoriteEpisodes(): Flow<List<EpisodeItem>> =
+        dao.observeFavoriteEpisodes().map { list -> list.map { it.toDomain() } }
+
+    fun observeFavoritePodcasts(): Flow<List<PodcastShow>> =
+        dao.observeFavoritePodcasts().map { list -> list.map { it.toDomain() } }
+
+    fun observeFavoriteFolders(): Flow<List<LocalFolderBook>> =
+        dao.observeFavoriteFolders().map { list -> list.map { it.toDomain() } }
+
+    fun observePlaylists(): Flow<List<PlaylistItem>> =
+        dao.observePlaylists().map { list -> list.map { it.toDomain() } }
+
+    fun observePlaylistTracks(playlistId: String): Flow<List<EpisodeItem>> =
+        dao.observeTracksForPlaylist(playlistId).map { list -> list.map { it.toDomain() } }
+
+    suspend fun getTracksForPlaylist(playlistId: String): List<EpisodeItem> =
+        dao.getTracksForPlaylist(playlistId).map { it.toDomain() }
+
     suspend fun getEpisodeById(episodeId: String): EpisodeItem? =
         dao.getEpisodeById(episodeId)?.toDomain()
 
@@ -181,7 +240,11 @@ class PodcastRepository(
             existingFolderCoverUri = existingFolder?.coverUri.orEmpty(),
             existingFolderAuthor = existingFolder?.author.orEmpty(),
         )
-        saveScannedLocalBook(scanned).folder
+        val saved = saveScannedLocalBook(scanned).folder
+        if (behaviorPrefs.isAutoCoverDownloadEnabled()) {
+            ensureFolderCoverIfMissing(saved)
+        }
+        dao.getLocalFolder(treeKey)?.toDomain() ?: saved
     }
 
     suspend fun syncAllLocalFoldersIncremental(): AutoSyncFoldersResult = withContext(Dispatchers.IO) {
@@ -223,6 +286,11 @@ class PodcastRepository(
                                 existingFolder = existingFolder,
                                 existingTracksById = existingTracksById,
                             )
+                        }
+                        if (behaviorPrefs.isAutoCoverDownloadEnabled() &&
+                            coverArtManager.isLocalCoverMissing(saveDiff.folder.coverUri)
+                        ) {
+                            ensureFolderCoverIfMissing(saveDiff.folder)
                         }
                         if (saveDiff.addedCount > 0 || saveDiff.removedCount > 0) {
                             statsMutex.withLock {
@@ -287,6 +355,10 @@ class PodcastRepository(
                         }
                         imported = dbMutex.withLock {
                             saveScannedLocalBook(scanned).folder
+                        }
+                        if (imported != null && behaviorPrefs.isAutoCoverDownloadEnabled()) {
+                            ensureFolderCoverIfMissing(imported!!)
+                            imported = dao.getLocalFolder(imported!!.treeUri)?.toDomain() ?: imported
                         }
                     } catch (e: Exception) {
                         errorMsg = e.message ?: "Falha ao ler pasta"
@@ -353,7 +425,11 @@ class PodcastRepository(
         val mergedTracks = scanned.tracks.map { fresh ->
             val existing = existingTracksById[fresh.id]
             if (existing != null) {
+                val keptArt = fresh.artworkUrl.ifBlank { existing.artworkUrl }
+                val keptPodcastArt = fresh.podcastArtworkUrl.ifBlank { existing.podcastArtworkUrl }
                 fresh.copy(
+                    artworkUrl = keptArt,
+                    podcastArtworkUrl = keptPodcastArt,
                     positionMs = existing.positionMs,
                     isCompleted = existing.isCompleted,
                     queuedOrder = existing.queuedOrder,
@@ -376,8 +452,10 @@ class PodcastRepository(
         } ?: scanned.folder.lastTrackId
         val resolvedLastTrackTitle = mergedTracks.firstOrNull { it.id == resolvedLastTrackId }?.title
             ?: scanned.folder.lastTrackTitle
+        val resolvedCoverUri = scanned.folder.coverUri.ifBlank { existingFolder?.coverUri.orEmpty() }
 
         val mergedFolder = scanned.folder.copy(
+            coverUri = resolvedCoverUri,
             lastTrackId = resolvedLastTrackId,
             lastTrackTitle = resolvedLastTrackTitle,
             lastPlayedAt = existingFolder?.lastPlayedAt ?: 0L,
@@ -390,7 +468,8 @@ class PodcastRepository(
                 old.title != fresh.title ||
                 old.durationMs != fresh.durationMs ||
                 old.trackNumber != fresh.trackNumber ||
-                old.isShortAudio != fresh.isShortAudio
+                old.isShortAudio != fresh.isShortAudio ||
+                old.artworkUrl != fresh.artworkUrl
         }
         val folderChanged = existingFolder == null ||
             existingFolder.title != mergedFolder.title ||
@@ -412,6 +491,264 @@ class PodcastRepository(
         dao.deleteLocalFolder(treeUri)
     }
 
+    suspend fun scanAllDeviceAudio(): DeviceScanSummary = withContext(Dispatchers.IO) {
+        val existingAll = dao.getAllLocalTracksList()
+        val existingById = existingAll.associateBy { it.id }
+
+        // Index SAF imported folder tracks so MediaStore scan avoids creating duplicates
+        val importedFolderFileKeys = existingAll
+            .filter {
+                it.feedUrl != DEVICE_PODCAST_FEED_KEY &&
+                    it.feedUrl != DEVICE_MUSIC_FEED_KEY &&
+                    it.relativePath.isNotBlank()
+            }
+            .map { "${it.relativePath.substringAfterLast('/').lowercase()}|${it.durationMs}" }
+            .toSet()
+
+        // Match previously moved MediaStore tracks so re-scans preserve playlists/favorites/progress
+        val previousDeviceByFileDur = existingAll
+            .filter { it.feedUrl == DEVICE_PODCAST_FEED_KEY || it.feedUrl == DEVICE_MUSIC_FEED_KEY }
+            .associateBy { "${it.relativePath.substringAfterLast('/').lowercase()}|${it.durationMs}" }
+
+        val scanResult = deviceMediaOrganizer.scanDeviceAudio(existingById)
+        val filteredTracks = scanResult.tracks.filter { track ->
+            val key = "${track.relativePath.substringAfterLast('/').lowercase()}|${track.durationMs}"
+            key !in importedFolderFileKeys
+        }
+
+        val freshIds = filteredTracks.map { it.id }.toSet()
+        val entitiesToUpsert = filteredTracks.map { fresh ->
+            val directOld = existingById[fresh.id]
+            val movedOld = if (directOld == null) {
+                val key = "${fresh.relativePath.substringAfterLast('/').lowercase()}|${fresh.durationMs}"
+                previousDeviceByFileDur[key]
+            } else {
+                null
+            }
+            val old = directOld ?: movedOld
+            if (old != null) {
+                if (movedOld != null && movedOld.id != fresh.id) {
+                    dao.rebindPlaylistEpisodeId(movedOld.id, fresh.id)
+                }
+                fresh.copy(
+                    artworkUrl = fresh.artworkUrl.ifBlank { old.artworkUrl },
+                    podcastArtworkUrl = fresh.podcastArtworkUrl.ifBlank { old.podcastArtworkUrl },
+                    positionMs = old.positionMs,
+                    isCompleted = old.isCompleted,
+                    queuedOrder = old.queuedOrder,
+                    lastPlayedAt = old.lastPlayedAt,
+                    isFavorite = old.isFavorite,
+                ).toEntity()
+            } else {
+                fresh.toEntity()
+            }
+        }
+
+        val oldDeviceTracks = existingAll.filter {
+            it.feedUrl == DEVICE_PODCAST_FEED_KEY || it.feedUrl == DEVICE_MUSIC_FEED_KEY
+        }
+        for (oldTrack in oldDeviceTracks) {
+            if (oldTrack.id !in freshIds) {
+                // Keep moved SAF tracks that were already moved into a system folder unless removed from MediaStore by replacement
+                val replacedByMove = entitiesToUpsert.any { fresh ->
+                    fresh.relativePath.substringAfterLast('/').equals(
+                        oldTrack.relativePath.substringAfterLast('/'),
+                        ignoreCase = true,
+                    ) && fresh.durationMs == oldTrack.durationMs
+                }
+                val isSafUri = oldTrack.audioUrl.startsWith("content://com.android.externalstorage")
+                if (replacedByMove || !isSafUri) {
+                    dao.deleteEpisodeById(oldTrack.id)
+                }
+            }
+        }
+
+        if (entitiesToUpsert.isNotEmpty()) {
+            dao.upsertEpisodes(entitiesToUpsert)
+        }
+
+        val podcastCount = entitiesToUpsert.count { !it.isShortAudio }
+        val musicCount = entitiesToUpsert.count { it.isShortAudio }
+        DeviceScanSummary(
+            totalTracks = entitiesToUpsert.size,
+            podcastCount = podcastCount,
+            musicCount = musicCount,
+            excludedWhatsAppCount = scanResult.excludedWhatsAppCount,
+        )
+    }
+
+    fun getPodcastTargetFolder(): SystemTargetFolder? {
+        val (uri, name) = behaviorPrefs.getPodcastTargetFolder()
+        return if (uri.isNotBlank()) SystemTargetFolder(uri, name.ifBlank { "Pasta de Podcasts" }) else null
+    }
+
+    fun getMusicTargetFolder(): SystemTargetFolder? {
+        val (uri, name) = behaviorPrefs.getMusicTargetFolder()
+        return if (uri.isNotBlank()) SystemTargetFolder(uri, name.ifBlank { "Pasta de Músicas" }) else null
+    }
+
+    fun savePodcastTargetFolder(treeUri: Uri): SystemTargetFolder {
+        val name = deviceMediaOrganizer.resolveTreeDisplayName(treeUri)
+        behaviorPrefs.setPodcastTargetFolder(treeUri.toString(), name)
+        return SystemTargetFolder(treeUri.toString(), name)
+    }
+
+    fun saveMusicTargetFolder(treeUri: Uri): SystemTargetFolder {
+        val name = deviceMediaOrganizer.resolveTreeDisplayName(treeUri)
+        behaviorPrefs.setMusicTargetFolder(treeUri.toString(), name)
+        return SystemTargetFolder(treeUri.toString(), name)
+    }
+
+    fun resolveTreeDisplayName(treeUri: Uri): String =
+        deviceMediaOrganizer.resolveTreeDisplayName(treeUri)
+
+    suspend fun moveTracksToSystemFolder(
+        tracks: List<EpisodeItem>,
+        targetTreeUri: Uri,
+        targetDisplayName: String,
+    ): MoveFilesResult = withContext(Dispatchers.IO) {
+        val result = deviceMediaOrganizer.moveAudioFilesToSystemFolder(
+            tracks = tracks,
+            targetTreeUri = targetTreeUri,
+            targetDisplayName = targetDisplayName,
+        )
+        val trackMap = tracks.associateBy { it.id }
+        for (movedInfo in result.movedTracks) {
+            val track = trackMap[movedInfo.episodeId]
+            val targetFeedUrl = if (track?.isShortAudio == true) {
+                DEVICE_MUSIC_FEED_KEY
+            } else {
+                DEVICE_PODCAST_FEED_KEY
+            }
+            dao.updateMovedEpisodeLocation(
+                episodeId = movedInfo.episodeId,
+                newAudioUrl = movedInfo.newAudioUri,
+                newFeedUrl = targetFeedUrl,
+                newRelativePath = movedInfo.newRelativePath,
+                newPodcastTitle = movedInfo.newFolderDisplayName,
+            )
+        }
+        result
+    }
+
+    suspend fun toggleEpisodeFavorite(episode: EpisodeItem): Boolean = withContext(Dispatchers.IO) {
+        val existing = dao.getEpisodeById(episode.id)
+        val newFav = !(existing?.isFavorite ?: episode.isFavorite)
+        if (existing == null) {
+            dao.upsertEpisode(episode.copy(isFavorite = newFav).toEntity())
+        } else {
+            dao.updateEpisodeFavorite(episode.id, newFav)
+        }
+        newFav
+    }
+
+    suspend fun togglePodcastFavorite(show: PodcastShow): Boolean = withContext(Dispatchers.IO) {
+        val existing = dao.getPodcastByFeed(show.feedUrl)
+        val newFav = !(existing?.isFavorite ?: show.isFavorite)
+        if (existing == null) {
+            dao.upsertPodcast(show.copy(isFavorite = newFav).toEntity(subscribed = show.isSubscribed))
+        } else {
+            dao.updatePodcastFavorite(show.feedUrl, newFav)
+        }
+        newFav
+    }
+
+    suspend fun toggleFolderFavorite(folder: LocalFolderBook): Boolean = withContext(Dispatchers.IO) {
+        val existing = dao.getLocalFolder(folder.treeUri)
+        val newFav = !(existing?.isFavorite ?: folder.isFavorite)
+        dao.updateLocalFolderFavorite(folder.treeUri, newFav)
+        newFav
+    }
+
+    suspend fun createPlaylist(
+        name: String,
+        description: String = "",
+        initialEpisode: EpisodeItem? = null,
+    ): PlaylistItem = withContext(Dispatchers.IO) {
+        val trimmed = name.trim().ifBlank { "Nova Playlist" }
+        val now = System.currentTimeMillis()
+        val id = "pl_${now}_${trimmed.hashCode()}"
+        val cover = initialEpisode?.effectiveArtworkUrl.orEmpty()
+        dao.upsertPlaylist(
+            PlaylistEntity(
+                id = id,
+                name = trimmed,
+                description = description.trim(),
+                coverUri = cover,
+                createdAt = now,
+                updatedAt = now,
+            )
+        )
+        if (initialEpisode != null) {
+            if (dao.getEpisodeById(initialEpisode.id) == null) {
+                dao.upsertEpisode(initialEpisode.toEntity())
+            }
+            dao.insertPlaylistTrack(
+                PlaylistTrackEntity(
+                    playlistId = id,
+                    episodeId = initialEpisode.id,
+                    sortOrder = 1,
+                    addedAt = now,
+                )
+            )
+        }
+        PlaylistItem(
+            id = id,
+            name = trimmed,
+            description = description.trim(),
+            coverUri = cover,
+            trackCount = if (initialEpisode != null) 1 else 0,
+            totalDurationMs = initialEpisode?.durationMs ?: 0L,
+            createdAt = now,
+            updatedAt = now,
+        )
+    }
+
+    suspend fun renamePlaylist(
+        playlistId: String,
+        name: String,
+        description: String = "",
+    ) = withContext(Dispatchers.IO) {
+        val trimmed = name.trim()
+        if (trimmed.isNotBlank()) {
+            dao.renamePlaylist(playlistId, trimmed, description.trim())
+        }
+    }
+
+    suspend fun deletePlaylist(playlistId: String) = withContext(Dispatchers.IO) {
+        dao.deleteTracksForPlaylist(playlistId)
+        dao.deletePlaylist(playlistId)
+    }
+
+    suspend fun addEpisodeToPlaylist(
+        playlistId: String,
+        episode: EpisodeItem,
+    ) = withContext(Dispatchers.IO) {
+        if (dao.getEpisodeById(episode.id) == null) {
+            dao.upsertEpisode(episode.toEntity())
+        }
+        val nextOrder = dao.getMaxPlaylistSortOrder(playlistId) + 1
+        dao.insertPlaylistTrack(
+            PlaylistTrackEntity(
+                playlistId = playlistId,
+                episodeId = episode.id,
+                sortOrder = nextOrder,
+                addedAt = System.currentTimeMillis(),
+            )
+        )
+        val art = episode.effectiveArtworkUrl
+        if (art.isNotBlank()) {
+            dao.setPlaylistCoverIfBlank(playlistId, art)
+        }
+    }
+
+    suspend fun removeEpisodeFromPlaylist(
+        playlistId: String,
+        episodeId: String,
+    ) = withContext(Dispatchers.IO) {
+        dao.removeTrackFromPlaylist(playlistId, episodeId)
+    }
+
     suspend fun searchPodcasts(query: String): List<PodcastShow> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
@@ -431,6 +768,42 @@ class PodcastRepository(
         }
     }
 
+    suspend fun resolveFeaturedShowCovers(): List<PodcastShow> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            featuredShows.map { show ->
+                async {
+                    val cacheKey = "featured|${show.feedUrl}"
+                    val cached = coverArtManager.getCachedAutoCoverUri(cacheKey)
+                    if (!cached.isNullOrBlank()) {
+                        return@async show.copy(artworkUrl = cached)
+                    }
+                    // Prefer iTunes Podcast search first or validate existing URL so stale URLs are replaced
+                    val downloadedPrimary = if (show.artworkUrl.isNotBlank()) {
+                        coverArtManager.downloadAndSaveCover(show.artworkUrl, cacheKey)
+                    } else {
+                        null
+                    }
+                    val resolvedUri = downloadedPrimary
+                        ?: coverArtManager.findBestCoverAndDownload(
+                            title = show.title,
+                            author = show.author,
+                            mediaKind = CoverMediaKind.PODCAST,
+                            cacheKey = cacheKey,
+                        )
+                    if (!resolvedUri.isNullOrBlank()) {
+                        val existing = dao.getPodcastByFeed(show.feedUrl)
+                        if (existing != null && existing.artworkUrl.isBlank()) {
+                            dao.updatePodcastArtwork(show.feedUrl, resolvedUri)
+                        }
+                        show.copy(artworkUrl = resolvedUri)
+                    } else {
+                        show
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
     suspend fun refreshFeed(show: PodcastShow): PodcastShow = withContext(Dispatchers.IO) {
         val parsed = rssFeedParser.fetchAndParse(
             feedUrl = show.feedUrl,
@@ -439,8 +812,28 @@ class PodcastRepository(
         )
 
         val existingShow = dao.getPodcastByFeed(show.feedUrl)
+        var resolvedArtwork = parsed.show.artworkUrl.ifBlank { show.artworkUrl }
+        val cacheKey = "podcast|${show.feedUrl}"
+        if (resolvedArtwork.startsWith("http", ignoreCase = true)) {
+            val cached = coverArtManager.getCachedAutoCoverUri(cacheKey)
+                ?: coverArtManager.downloadAndSaveCover(resolvedArtwork, cacheKey)
+            if (!cached.isNullOrBlank()) {
+                resolvedArtwork = cached
+            } else {
+                resolvedArtwork = ""
+            }
+        }
+        if (coverArtManager.isLocalCoverMissing(resolvedArtwork) && behaviorPrefs.isAutoCoverDownloadEnabled()) {
+            resolvedArtwork = coverArtManager.findBestCoverAndDownload(
+                title = parsed.show.title.ifBlank { show.title },
+                author = parsed.show.author.ifBlank { show.author },
+                mediaKind = CoverMediaKind.PODCAST,
+                cacheKey = cacheKey,
+            ).orEmpty()
+        }
+
         val resolvedShow = parsed.show.copy(
-            artworkUrl = parsed.show.artworkUrl.ifBlank { show.artworkUrl },
+            artworkUrl = resolvedArtwork,
             genre = if (show.genre != "Podcast" && parsed.show.genre == "Podcast") show.genre else parsed.show.genre,
             isSubscribed = existingShow?.isSubscribed ?: show.isSubscribed,
         )
@@ -472,21 +865,41 @@ class PodcastRepository(
     suspend fun subscribeByRssUrl(rawUrl: String): PodcastShow = withContext(Dispatchers.IO) {
         val normalized = normalizeUrl(rawUrl)
         val parsed = rssFeedParser.fetchAndParse(feedUrl = normalized)
-        val subscribedShow = parsed.show.copy(isSubscribed = true)
+        var resolvedArtwork = parsed.show.artworkUrl
+        val cacheKey = "podcast|$normalized"
+        if (resolvedArtwork.startsWith("http", ignoreCase = true)) {
+            val cached = coverArtManager.getCachedAutoCoverUri(cacheKey)
+                ?: coverArtManager.downloadAndSaveCover(resolvedArtwork, cacheKey)
+            resolvedArtwork = cached.orEmpty()
+        }
+        if (coverArtManager.isLocalCoverMissing(resolvedArtwork) && behaviorPrefs.isAutoCoverDownloadEnabled()) {
+            resolvedArtwork = coverArtManager.findBestCoverAndDownload(
+                title = parsed.show.title,
+                author = parsed.show.author,
+                mediaKind = CoverMediaKind.PODCAST,
+                cacheKey = cacheKey,
+            ).orEmpty()
+        }
+        val subscribedShow = parsed.show.copy(
+            artworkUrl = resolvedArtwork,
+            isSubscribed = true,
+        )
         dao.upsertPodcast(subscribedShow.toEntity(subscribed = true))
 
         val existingEpisodesById = dao.getEpisodesForFeed(normalized).associateBy { it.id }
         val merged = parsed.episodes.map { fresh ->
             val existing = existingEpisodesById[fresh.id]
+            val mergedShowArtwork = resolvedArtwork.ifBlank { fresh.podcastArtworkUrl }
             if (existing != null) {
                 fresh.copy(
+                    podcastArtworkUrl = mergedShowArtwork,
                     positionMs = existing.positionMs,
                     isCompleted = existing.isCompleted,
                     queuedOrder = existing.queuedOrder,
                     lastPlayedAt = existing.lastPlayedAt,
                 ).toEntity()
             } else {
-                fresh.toEntity()
+                fresh.copy(podcastArtworkUrl = mergedShowArtwork).toEntity()
             }
         }
         if (merged.isNotEmpty()) {
@@ -559,6 +972,234 @@ class PodcastRepository(
 
     suspend fun removeFromQueue(episodeId: String) = withContext(Dispatchers.IO) {
         dao.updateQueueOrder(episodeId, null)
+    }
+
+    fun isCoverMissing(coverUri: String): Boolean = coverArtManager.isLocalCoverMissing(coverUri)
+
+    suspend fun ensureFolderCoverIfMissing(folder: LocalFolderBook): Boolean = withContext(Dispatchers.IO) {
+        var downloadedAny = false
+        if (coverArtManager.isLocalCoverMissing(folder.coverUri)) {
+            val mediaKind = if (folder.audiobookTrackCount > 0) {
+                CoverMediaKind.AUDIOBOOK
+            } else {
+                CoverMediaKind.MUSIC
+            }
+            val savedCover = coverArtManager.findBestCoverAndDownload(
+                title = folder.title,
+                author = folder.author,
+                mediaKind = mediaKind,
+                cacheKey = "folder|${folder.treeUri}",
+            )
+            if (!savedCover.isNullOrBlank()) {
+                dao.updateLocalFolderCover(folder.treeUri, savedCover)
+                dao.updateEpisodesArtworkForFeed(folder.treeUri, savedCover)
+                downloadedAny = true
+            }
+        }
+
+        // Also try per-track covers for short music tracks that still lack artwork
+        if (folder.shortTrackCount > 0) {
+            val tracks = dao.getEpisodesForFeed(folder.treeUri)
+                .filter { it.isShortAudio && coverArtManager.isLocalCoverMissing(it.artworkUrl) }
+                .take(25)
+            for (track in tracks) {
+                val trackAuthor = track.description
+                    .substringBefore(" • ")
+                    .takeIf { !it.startsWith("Arquivo local") && !it.contains("/") }
+                    .orEmpty()
+                val savedTrackCover = coverArtManager.findBestCoverAndDownload(
+                    title = track.title,
+                    author = trackAuthor.ifBlank { folder.author },
+                    mediaKind = CoverMediaKind.MUSIC,
+                    cacheKey = "track|${track.id}",
+                )
+                if (!savedTrackCover.isNullOrBlank()) {
+                    dao.updateEpisodeArtwork(track.id, savedTrackCover)
+                    downloadedAny = true
+                }
+            }
+        }
+        downloadedAny
+    }
+
+    suspend fun downloadMissingCovers(
+        onProgress: (MissingCoverDownloadProgress) -> Unit = {},
+    ): MissingCoverDownloadResult = withContext(Dispatchers.IO) {
+        val missingFolders = dao.getAllLocalFolders()
+            .map { it.toDomain() }
+            .filter { coverArtManager.isLocalCoverMissing(it.coverUri) }
+        val missingTracks = dao.getAllLocalTracksList()
+            .filter { coverArtManager.isLocalOrAlbumCoverMissing(it.artworkUrl) }
+            .take(50)
+        val missingPodcasts = dao.getSubscribedPodcastsList()
+            .map { it.toDomain() }
+            .filter { coverArtManager.isLocalCoverMissing(it.artworkUrl) }
+
+        val total = missingFolders.size + missingTracks.size + missingPodcasts.size
+        if (total == 0) {
+            return@withContext MissingCoverDownloadResult(totalChecked = 0, downloadedCount = 0)
+        }
+
+        val semaphore = Semaphore(permits = 3)
+        val mutex = Mutex()
+        var completed = 0
+        var downloaded = 0
+
+        onProgress(MissingCoverDownloadProgress(total = total, completed = 0, downloaded = 0))
+
+        coroutineScope {
+            val folderJobs = missingFolders.map { folder ->
+                async {
+                    val ok = semaphore.withPermit {
+                        val mediaKind = if (folder.audiobookTrackCount > 0) {
+                            CoverMediaKind.AUDIOBOOK
+                        } else {
+                            CoverMediaKind.MUSIC
+                        }
+                        val saved = coverArtManager.findBestCoverAndDownload(
+                            title = folder.title,
+                            author = folder.author,
+                            mediaKind = mediaKind,
+                            cacheKey = "folder|${folder.treeUri}",
+                        )
+                        if (!saved.isNullOrBlank()) {
+                            dao.updateLocalFolderCover(folder.treeUri, saved)
+                            dao.updateEpisodesArtworkForFeed(folder.treeUri, saved)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    mutex.withLock {
+                        completed++
+                        if (ok) downloaded++
+                        onProgress(MissingCoverDownloadProgress(total, completed, downloaded))
+                    }
+                }
+            }
+
+            val trackJobs = missingTracks.map { track ->
+                async {
+                    val ok = semaphore.withPermit {
+                        val trackAuthor = track.description
+                            .substringBefore(" • ")
+                            .takeIf { !it.startsWith("Arquivo local") && !it.contains("/") }
+                            .orEmpty()
+                        val trackMediaKind = if (track.isShortAudio) {
+                            CoverMediaKind.MUSIC
+                        } else {
+                            CoverMediaKind.PODCAST
+                        }
+                        val saved = coverArtManager.findBestCoverAndDownload(
+                            title = track.title,
+                            author = trackAuthor,
+                            mediaKind = trackMediaKind,
+                            cacheKey = "track|${track.id}",
+                        )
+                        if (!saved.isNullOrBlank()) {
+                            dao.updateEpisodeArtwork(track.id, saved)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    mutex.withLock {
+                        completed++
+                        if (ok) downloaded++
+                        onProgress(MissingCoverDownloadProgress(total, completed, downloaded))
+                    }
+                }
+            }
+
+            val podcastJobs = missingPodcasts.map { show ->
+                async {
+                    val ok = semaphore.withPermit {
+                        val saved = coverArtManager.findBestCoverAndDownload(
+                            title = show.title,
+                            author = show.author,
+                            mediaKind = CoverMediaKind.PODCAST,
+                            cacheKey = "podcast|${show.feedUrl}",
+                        )
+                        if (!saved.isNullOrBlank()) {
+                            dao.updatePodcastArtwork(show.feedUrl, saved)
+                            dao.updateEpisodesArtworkForFeed(show.feedUrl, saved)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    mutex.withLock {
+                        completed++
+                        if (ok) downloaded++
+                        onProgress(MissingCoverDownloadProgress(total, completed, downloaded))
+                    }
+                }
+            }
+
+            (folderJobs + trackJobs + podcastJobs).awaitAll()
+        }
+
+        MissingCoverDownloadResult(
+            totalChecked = total,
+            downloadedCount = downloaded,
+        )
+    }
+
+    suspend fun searchCoverCandidates(
+        query: String,
+        mediaKind: CoverMediaKind,
+    ): List<CoverArtCandidate> = coverArtManager.searchCandidatesAcrossProviders(query, mediaKind)
+
+    suspend fun applyCoverToFolder(
+        treeUri: String,
+        imageUrl: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val savedUri = coverArtManager.downloadAndSaveCover(
+            imageUrl = imageUrl,
+            cacheKey = "folder|$treeUri|${System.currentTimeMillis()}",
+        ) ?: return@withContext false
+        dao.updateLocalFolderCover(treeUri, savedUri)
+        dao.overrideEpisodesArtworkForFeed(treeUri, savedUri)
+        true
+    }
+
+    suspend fun applyCustomCoverToFolder(
+        treeUri: String,
+        pickedUri: Uri,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val savedUri = coverArtManager.savePickedImageUri(
+            sourceUri = pickedUri,
+            cacheKey = "folder|$treeUri",
+        ) ?: return@withContext false
+        dao.updateLocalFolderCover(treeUri, savedUri)
+        dao.overrideEpisodesArtworkForFeed(treeUri, savedUri)
+        true
+    }
+
+    suspend fun applyCoverToPodcast(
+        feedUrl: String,
+        imageUrl: String,
+    ): String? = withContext(Dispatchers.IO) {
+        val savedUri = coverArtManager.downloadAndSaveCover(
+            imageUrl = imageUrl,
+            cacheKey = "podcast|$feedUrl|${System.currentTimeMillis()}",
+        ) ?: return@withContext null
+        dao.updatePodcastArtwork(feedUrl, savedUri)
+        dao.overrideEpisodesArtworkForFeed(feedUrl, savedUri)
+        savedUri
+    }
+
+    suspend fun applyCustomCoverToPodcast(
+        feedUrl: String,
+        pickedUri: Uri,
+    ): String? = withContext(Dispatchers.IO) {
+        val savedUri = coverArtManager.savePickedImageUri(
+            sourceUri = pickedUri,
+            cacheKey = "podcast|$feedUrl",
+        ) ?: return@withContext null
+        dao.updatePodcastArtwork(feedUrl, savedUri)
+        dao.overrideEpisodesArtworkForFeed(feedUrl, savedUri)
+        savedUri
     }
 
     private fun normalizeUrl(raw: String): String {
