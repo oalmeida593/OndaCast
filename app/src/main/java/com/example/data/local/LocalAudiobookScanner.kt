@@ -249,9 +249,7 @@ class LocalAudiobookScanner(
             totalDuration += durationMs
             val isShort = durationMs in 1L until SHORT_AUDIO_THRESHOLD_MS
             val metaDescription = buildString {
-                if (file.relativePath != file.displayName) {
-                    append(file.relativePath)
-                } else if (trackArtist.isNotBlank() && trackAlbum.isNotBlank()) {
+                if (trackArtist.isNotBlank() && trackAlbum.isNotBlank()) {
                     append("$trackArtist • $trackAlbum")
                 } else if (trackArtist.isNotBlank()) {
                     append(trackArtist)

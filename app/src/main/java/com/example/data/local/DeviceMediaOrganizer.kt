@@ -157,8 +157,8 @@ class DeviceMediaOrganizer(
                         append("$cleanArtist • $cleanAlbum")
                     } else if (cleanArtist.isNotBlank()) {
                         append(cleanArtist)
-                    } else if (normalizedRelPath.isNotBlank()) {
-                        append(normalizedRelPath)
+                    } else if (cleanAlbum.isNotBlank()) {
+                        append(cleanAlbum)
                     } else {
                         append(if (isShort) "Música do aparelho" else "Áudio longo do aparelho")
                     }
