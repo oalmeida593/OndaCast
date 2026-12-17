@@ -228,7 +228,6 @@ fun LibraryScreen(
                 val tabs = listOf(
                     LibraryFilter.AUDIOBOOKS to stringResource(R.string.library_tab_audiobooks),
                     LibraryFilter.MUSIC to stringResource(R.string.library_tab_music),
-                    LibraryFilter.PODCASTS to stringResource(R.string.library_tab_podcasts),
                     LibraryFilter.PLAYLISTS to stringResource(R.string.library_tab_playlists),
                     LibraryFilter.FAVORITES to stringResource(R.string.library_tab_favorites),
                     LibraryFilter.QUEUE to stringResource(R.string.library_tab_queue),
@@ -316,7 +315,32 @@ fun LibraryScreen(
                             onResume = { onResumeFolder(folder) },
                         )
                     }
-                } else if (!isScanningFolders) {
+                }
+
+                if (dedupedLongTracks.isNotEmpty()) {
+                    item(key = "library_long_audiobooks_header") {
+                        Text(
+                            text = "Audiolivros longos (${dedupedLongTracks.size})",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    items(dedupedLongTracks, contentType = { "episode" }, key = { "lib_long_book_${it.id}" }) { track ->
+                        EpisodeRowCard(
+                            episode = track,
+                            isCurrent = track.id == currentPlayingId,
+                            isPlaying = isPlaying && track.id == currentPlayingId,
+                            onPlayOrToggle = { onPlayOrToggleEpisode(track) },
+                            onAddToQueue = null,
+                            onRemoveFromQueue = null,
+                            showArtwork = true,
+                            onToggleFavorite = { onToggleEpisodeFavorite(track) },
+                            onAddToPlaylist = { onAddToPlaylist(track) },
+                        )
+                    }
+                }
+
+                if (audiobookFolders.isEmpty() && dedupedLongTracks.isEmpty() && !isScanningFolders) {
                     item(key = "library_folders_empty") {
                         EmptyStateCard(
                             icon = {
@@ -367,81 +391,6 @@ fun LibraryScreen(
                             onToggleFavorite = { onToggleEpisodeFavorite(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },
                         )
-                    }
-                }
-            }
-
-            LibraryFilter.PODCASTS -> {
-                if (localLongTracks.isEmpty() && subscribedShows.isEmpty()) {
-                    item(key = "library_podcasts_empty") {
-                        EmptyStateCard(
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Podcasts,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(44.dp),
-                                )
-                            },
-                            title = stringResource(R.string.library_empty_title),
-                            body = stringResource(R.string.library_empty_body),
-                            actionLabel = stringResource(R.string.scan_device_button),
-                            onAction = onOpenOrganizer,
-                        )
-                    }
-                } else {
-                    if (localLongTracks.isNotEmpty()) {
-                        item(key = "lib_local_podcasts_header") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "${stringResource(R.string.local_podcasts_section)} (${dedupedLongTracks.size})",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                FilledTonalButton(
-                                    onClick = onOpenOrganizer,
-                                    shape = CircleShape,
-                                    modifier = Modifier.minimumInteractiveComponentSize(),
-                                ) {
-                                    Text(text = stringResource(R.string.organizer_title))
-                                }
-                            }
-                        }
-                        items(dedupedLongTracks, contentType = { "episode" }, key = { "lib_long_${it.id}" }) { track ->
-                            EpisodeRowCard(
-                                episode = track,
-                                isCurrent = track.id == currentPlayingId,
-                                isPlaying = isPlaying && track.id == currentPlayingId,
-                                onPlayOrToggle = { onPlayOrToggleEpisode(track) },
-                                onAddToQueue = null,
-                                onRemoveFromQueue = null,
-                                showArtwork = true,
-                                onToggleFavorite = { onToggleEpisodeFavorite(track) },
-                                onAddToPlaylist = { onAddToPlaylist(track) },
-                            )
-                        }
-                    }
-
-                    if (subscribedShows.isNotEmpty()) {
-                        item(key = "lib_subscribed_podcasts_header") {
-                            Text(
-                                text = stringResource(R.string.subscribed_podcasts_section),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        items(subscribedShows, key = { it.feedUrl }, contentType = { "show" }) { show ->
-                            PodcastShowCard(
-                                show = show,
-                                onClick = { onOpenShow(show) },
-                                onToggleSubscribe = { onToggleSubscribe(show) },
-                            )
-                        }
                     }
                 }
             }
