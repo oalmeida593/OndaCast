@@ -190,9 +190,14 @@ fun OndaCastApp(
             .fillMaxSize()
             .pointerInput(viewModel) {
                 awaitPointerEventScope {
+                    var wasPressed = false
                     while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial)
-                        viewModel.onUserInteraction()
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val isPressed = event.changes.any { it.pressed }
+                        if (isPressed != wasPressed) {
+                            viewModel.onUserInteraction()
+                        }
+                        wasPressed = isPressed
                     }
                 }
             },
