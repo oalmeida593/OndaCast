@@ -567,6 +567,19 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         scheduleDeferredAutomaticWork()
     }
 
+    fun onAppBackgrounded() {
+        deferredAutomaticWorkJob?.cancel()
+        featuredCoversJob?.cancel()
+        if (autoSyncWasAutomatic) {
+            autoSyncJob?.cancel()
+            autoSyncWasAutomatic = false
+        }
+        if (coverDownloadWasAutomatic) {
+            coverDownloadJob?.cancel()
+            coverDownloadWasAutomatic = false
+        }
+    }
+
     fun selectTab(tab: PodcastTab) {
         _selectedTab.value = tab
         _selectedShow.value = null
