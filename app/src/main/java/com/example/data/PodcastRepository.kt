@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.content.IntentSender
 import android.net.Uri
 import com.example.data.local.DeviceMediaOrganizer
 import com.example.data.local.FolderInspectionResult
@@ -515,39 +516,61 @@ class PodcastRepository(
         val existingAll = dao.getAllLocalTracksList()
         val existingById = existingAll.associateBy { it.id }
 
-        // Index SAF imported folder tracks so MediaStore scan avoids creating duplicates
-        val importedFolderFileKeys = existingAll
-            .filter {
-                it.feedUrl != DEVICE_AUDIOBOOK_FEED_KEY &&
-                    it.feedUrl != DEVICE_PODCAST_FEED_KEY &&
-                    it.feedUrl != DEVICE_MUSIC_FEED_KEY &&
-                    it.relativePath.isNotBlank()
+        // Index SAF imported folder tracks by filename + rounded-second bucket (+-1s tolerance)
+        // so MediaStore scan never duplicates tracks already inside imported folders.
+        val importedFolderFileKeys = HashSet<String>()
+        for (entity in existingAll) {
+            if (entity.feedUrl != DEVICE_AUDIOBOOK_FEED_KEY &&
+                entity.feedUrl != DEVICE_PODCAST_FEED_KEY &&
+                entity.feedUrl != DEVICE_MUSIC_FEED_KEY &&
+                entity.relativePath.isNotBlank()
+            ) {
+                val cleanFile = stripCopySuffix(
+                    entity.relativePath.substringAfterLast('/').substringBeforeLast('.')
+                ).lowercase()
+                val sec = (entity.durationMs + 500L) / 1000L
+                for (delta in -1L..1L) {
+                    importedFolderFileKeys.add("$cleanFile|${sec + delta}")
+                }
             }
-            .map { "${it.relativePath.substringAfterLast('/').lowercase()}|${it.durationMs}" }
-            .toSet()
+        }
 
         // Match previously moved MediaStore tracks so re-scans preserve playlists/favorites/progress
-        val previousDeviceByFileDur = existingAll
-            .filter {
-                it.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY ||
-                    it.feedUrl == DEVICE_PODCAST_FEED_KEY ||
-                    it.feedUrl == DEVICE_MUSIC_FEED_KEY
+        val previousDeviceByFileDur = HashMap<String, com.example.data.local.EpisodeEntity>()
+        for (entity in existingAll) {
+            if (entity.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY ||
+                entity.feedUrl == DEVICE_PODCAST_FEED_KEY ||
+                entity.feedUrl == DEVICE_MUSIC_FEED_KEY
+            ) {
+                val cleanFile = stripCopySuffix(
+                    entity.relativePath.substringAfterLast('/').substringBeforeLast('.')
+                ).lowercase()
+                val sec = (entity.durationMs + 500L) / 1000L
+                for (delta in -1L..1L) {
+                    previousDeviceByFileDur.putIfAbsent("$cleanFile|${sec + delta}", entity)
+                }
             }
-            .associateBy { "${it.relativePath.substringAfterLast('/').lowercase()}|${it.durationMs}" }
+        }
 
         val manualOverrides = behaviorPrefs.getManualTrackCategoryMap()
         val scanResult = deviceMediaOrganizer.scanDeviceAudio(existingById, manualOverrides)
         val filteredTracks = scanResult.tracks.filter { track ->
-            val key = "${track.relativePath.substringAfterLast('/').lowercase()}|${track.durationMs}"
-            key !in importedFolderFileKeys
+            val cleanFile = stripCopySuffix(
+                track.relativePath.substringAfterLast('/').substringBeforeLast('.')
+            ).lowercase()
+            val sec = (track.durationMs + 500L) / 1000L
+            "$cleanFile|$sec" !in importedFolderFileKeys
         }
 
         val freshIds = filteredTracks.map { it.id }.toSet()
         val entitiesToUpsert = filteredTracks.map { fresh ->
             val directOld = existingById[fresh.id]
             val movedOld = if (directOld == null) {
-                val key = "${fresh.relativePath.substringAfterLast('/').lowercase()}|${fresh.durationMs}"
-                previousDeviceByFileDur[key]
+                val cleanFile = stripCopySuffix(
+                    fresh.relativePath.substringAfterLast('/').substringBeforeLast('.')
+                ).lowercase()
+                val sec = (fresh.durationMs + 500L) / 1000L
+                previousDeviceByFileDur["$cleanFile|$sec"]
             } else {
                 null
             }
@@ -581,6 +604,14 @@ class PodcastRepository(
             }
         }
 
+        val freshCleanFileBuckets = entitiesToUpsert.map { fresh ->
+            val cleanFile = stripCopySuffix(
+                fresh.relativePath.substringAfterLast('/').substringBeforeLast('.')
+            ).lowercase()
+            val sec = (fresh.durationMs + 500L) / 1000L
+            "$cleanFile|$sec"
+        }.toSet()
+
         val oldDeviceTracks = existingAll.filter {
             it.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY ||
                 it.feedUrl == DEVICE_PODCAST_FEED_KEY ||
@@ -588,15 +619,16 @@ class PodcastRepository(
         }
         for (oldTrack in oldDeviceTracks) {
             if (oldTrack.id !in freshIds) {
-                // Keep moved SAF tracks that were already moved into a system folder unless removed from MediaStore by replacement
-                val replacedByMove = entitiesToUpsert.any { fresh ->
-                    fresh.relativePath.substringAfterLast('/').equals(
-                        oldTrack.relativePath.substringAfterLast('/'),
-                        ignoreCase = true,
-                    ) && fresh.durationMs == oldTrack.durationMs
+                val oldCleanFile = stripCopySuffix(
+                    oldTrack.relativePath.substringAfterLast('/').substringBeforeLast('.')
+                ).lowercase()
+                val oldSec = (oldTrack.durationMs + 500L) / 1000L
+                val replacedByMove = (-1L..1L).any { delta ->
+                    "$oldCleanFile|${oldSec + delta}" in freshCleanFileBuckets
                 }
+                val alreadyInImportedFolder = "$oldCleanFile|$oldSec" in importedFolderFileKeys
                 val isSafUri = oldTrack.audioUrl.startsWith("content://com.android.externalstorage")
-                if (replacedByMove || !isSafUri) {
+                if (replacedByMove || alreadyInImportedFolder || !isSafUri) {
                     dao.deleteEpisodeById(oldTrack.id)
                 }
             }
@@ -669,11 +701,13 @@ class PodcastRepository(
         targetTreeUri: Uri,
         targetDisplayName: String,
         targetFeedUrlOverride: String? = null,
+        buildDeleteIntentSender: Boolean = true,
     ): MoveFilesResult = withContext(Dispatchers.IO) {
         val result = deviceMediaOrganizer.moveAudioFilesToSystemFolder(
             tracks = tracks,
             targetTreeUri = targetTreeUri,
             targetDisplayName = targetDisplayName,
+            buildDeleteIntentSender = buildDeleteIntentSender,
         )
         val trackMap = tracks.associateBy { it.id }
         for (movedInfo in result.movedTracks) {
@@ -697,6 +731,9 @@ class PodcastRepository(
         }
         result
     }
+
+    fun createBatchDeleteIntentSender(uris: List<Uri>): IntentSender? =
+        deviceMediaOrganizer.createMediaStoreDeleteIntentSender(uris)
 
     suspend fun toggleEpisodeFavorite(episode: EpisodeItem): Boolean = withContext(Dispatchers.IO) {
         val existing = dao.getEpisodeById(episode.id)
@@ -1284,40 +1321,127 @@ class PodcastRepository(
         }
     }
 
-    private fun dedupeLocalTracks(tracks: List<EpisodeItem>): List<EpisodeItem> {
-        if (tracks.size <= 1) return tracks
-        val seen = LinkedHashMap<String, EpisodeItem>(tracks.size)
-        for (track in tracks) {
-            val cleanTitle = stripCopySuffix(track.title).lowercase()
-            val cleanSub = stripCopySuffix(track.podcastTitle).lowercase()
-            val k = "$cleanTitle|$cleanSub|${(track.durationMs + 500) / 1000}"
-            val current = seen[k]
-            if (current == null) {
-                seen[k] = track
-            } else {
-                val currentIsCopy = COPY_MARKER_REGEX.containsMatchIn(current.relativePath) ||
-                    COPY_SUFFIX_REGEX.containsMatchIn(current.title)
-                val trackIsCopy = COPY_MARKER_REGEX.containsMatchIn(track.relativePath) ||
-                    COPY_SUFFIX_REGEX.containsMatchIn(track.title)
-                if (currentIsCopy && !trackIsCopy) {
-                    seen[k] = track
-                }
-            }
-        }
-        return seen.values.toList()
-    }
-
-    private fun stripCopySuffix(value: String): String {
-        val trimmed = value.trim()
-        return if (trimmed.endsWith(')') && trimmed.contains('(')) {
-            trimmed.replace(COPY_SUFFIX_REGEX, "").trim()
-        } else {
-            trimmed
-        }
-    }
+    private fun dedupeLocalTracks(tracks: List<EpisodeItem>): List<EpisodeItem> =
+        Companion.dedupeLocalTracks(tracks)
 
     companion object {
-        private val COPY_SUFFIX_REGEX = Regex("""\s*\(\d+\)\s*$""")
-        private val COPY_MARKER_REGEX = Regex("""\(\d+\)""")
+        private val PAREN_COPY_SUFFIX_REGEX = Regex("""(?:\s*\(\d+\))+\s*$""")
+        private val COPY_SUFFIX_REGEX = Regex("""(?:(?:\s*\(\d+\)|_\d+))+\s*$""")
+        private val UNDERSCORE_COPY_SUFFIX_REGEX = Regex("""_\d+\s*$""")
+        private val COPY_MARKER_REGEX = Regex("""(?:\(\d+\)|_\d+(?=\.[^.]+$|$))""")
+
+        internal fun dedupeLocalTracks(tracks: List<EpisodeItem>): List<EpisodeItem> {
+            if (tracks.size <= 1) return tracks
+            val result = ArrayList<EpisodeItem>(tracks.size)
+            val indexByKey = HashMap<String, Int>(tracks.size * 2)
+
+            for (track in tracks) {
+                val cleanTitle = stripCopySuffix(track.title).lowercase()
+                val rawFileStem = track.relativePath.substringAfterLast('/').substringBeforeLast('.')
+                val cleanFileStem = stripCopySuffix(rawFileStem).lowercase()
+                val cleanSub = stripCopySuffix(track.podcastTitle).lowercase()
+                val sec = (track.durationMs + 500L) / 1000L
+
+                val sameFolderKey = "$cleanTitle|$cleanSub|$sec"
+                val crossCopyKey = if (cleanFileStem.isNotBlank()) "file|$cleanFileStem|$sec" else null
+
+                val sameFolderIdx = indexByKey[sameFolderKey]?.takeIf {
+                    shouldCollapseSameFolderPair(result[it], track)
+                }
+                val crossFolderIdx = if (sameFolderIdx == null && cleanFileStem.isNotBlank()) {
+                    listOf(0L, -1L, 1L).firstNotNullOfOrNull { delta ->
+                        indexByKey["file|$cleanFileStem|${sec + delta}"]?.takeIf {
+                            shouldCollapseCrossFolderPair(result[it], track)
+                        }
+                    }
+                } else {
+                    null
+                }
+                val matchedIdx = sameFolderIdx ?: crossFolderIdx
+
+                if (matchedIdx == null) {
+                    val newIdx = result.size
+                    result.add(track)
+                    indexByKey.putIfAbsent(sameFolderKey, newIdx)
+                    if (crossCopyKey != null) {
+                        indexByKey.putIfAbsent(crossCopyKey, newIdx)
+                    }
+                } else {
+                    val existing = result[matchedIdx]
+                    if (isPreferredDuplicate(existing = existing, candidate = track)) {
+                        result[matchedIdx] = track
+                    }
+                    indexByKey[sameFolderKey] = matchedIdx
+                    if (crossCopyKey != null) {
+                        indexByKey.putIfAbsent(crossCopyKey, matchedIdx)
+                    }
+                }
+            }
+            return result
+        }
+
+        private fun shouldCollapseSameFolderPair(a: EpisodeItem, b: EpisodeItem): Boolean {
+            if (a.title.trim().equals(b.title.trim(), ignoreCase = true)) return true
+            val aParen = PAREN_COPY_SUFFIX_REGEX.containsMatchIn(a.title) ||
+                PAREN_COPY_SUFFIX_REGEX.containsMatchIn(a.relativePath.substringAfterLast('/').substringBeforeLast('.'))
+            val bParen = PAREN_COPY_SUFFIX_REGEX.containsMatchIn(b.title) ||
+                PAREN_COPY_SUFFIX_REGEX.containsMatchIn(b.relativePath.substringAfterLast('/').substringBeforeLast('.'))
+            if (aParen || bParen) return true
+
+            val aStem = a.relativePath.substringAfterLast('/').substringBeforeLast('.')
+            val bStem = b.relativePath.substringAfterLast('/').substringBeforeLast('.')
+            val aHasUnderscoreCopy = UNDERSCORE_COPY_SUFFIX_REGEX.containsMatchIn(aStem) ||
+                UNDERSCORE_COPY_SUFFIX_REGEX.containsMatchIn(a.title)
+            val bHasUnderscoreCopy = UNDERSCORE_COPY_SUFFIX_REGEX.containsMatchIn(bStem) ||
+                UNDERSCORE_COPY_SUFFIX_REGEX.containsMatchIn(b.title)
+            // Collapse base + _1 copy in the same folder, but don't collapse distinct Part_1 and Part_2 files
+            return aHasUnderscoreCopy != bHasUnderscoreCopy
+        }
+
+        private fun shouldCollapseCrossFolderPair(a: EpisodeItem, b: EpisodeItem): Boolean {
+            val sameFeedAndSub = a.feedUrl == b.feedUrl &&
+                stripCopySuffix(a.podcastTitle).equals(stripCopySuffix(b.podcastTitle), ignoreCase = true)
+            if (sameFeedAndSub) {
+                return shouldCollapseSameFolderPair(a, b)
+            }
+            if (isCopyTrack(a) || isCopyTrack(b)) return true
+            val aIsSaf = !a.feedUrl.startsWith("device://")
+            val bIsSaf = !b.feedUrl.startsWith("device://")
+            if (aIsSaf != bIsSaf) return true
+            val aFolder = a.podcastTitle.trim().lowercase()
+            val bFolder = b.podcastTitle.trim().lowercase()
+            return aFolder == "download" || aFolder == "downloads" ||
+                bFolder == "download" || bFolder == "downloads"
+        }
+
+        private fun isCopyTrack(track: EpisodeItem): Boolean {
+            val fileStem = track.relativePath.substringAfterLast('/').substringBeforeLast('.')
+            return COPY_MARKER_REGEX.containsMatchIn(track.relativePath) ||
+                COPY_SUFFIX_REGEX.containsMatchIn(track.title) ||
+                COPY_SUFFIX_REGEX.containsMatchIn(fileStem)
+        }
+
+        private fun isPreferredDuplicate(existing: EpisodeItem, candidate: EpisodeItem): Boolean {
+            val existingSaf = !existing.feedUrl.startsWith("device://")
+            val candidateSaf = !candidate.feedUrl.startsWith("device://")
+            if (candidateSaf != existingSaf) return candidateSaf
+
+            val existingCopy = isCopyTrack(existing)
+            val candidateCopy = isCopyTrack(candidate)
+            if (existingCopy != candidateCopy) return !candidateCopy
+
+            val existingDownload = existing.podcastTitle.equals("download", ignoreCase = true) ||
+                existing.podcastTitle.equals("downloads", ignoreCase = true)
+            val candidateDownload = candidate.podcastTitle.equals("download", ignoreCase = true) ||
+                candidate.podcastTitle.equals("downloads", ignoreCase = true)
+            if (existingDownload != candidateDownload) return !candidateDownload
+
+            return candidate.positionMs > existing.positionMs
+        }
+
+        internal fun stripCopySuffix(value: String): String {
+            val trimmed = value.trim()
+            return trimmed.replace(COPY_SUFFIX_REGEX, "").trim()
+        }
     }
 }

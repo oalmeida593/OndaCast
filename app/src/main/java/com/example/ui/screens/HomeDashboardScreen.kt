@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -98,7 +97,6 @@ fun HomeDashboardScreen(
     isPlaying: Boolean,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenOrganizer: () -> Unit,
     onOpenBatchImport: () -> Unit,
     onOpenLibrarySection: (LibraryFilter) -> Unit,
     onResumeMostRecent: () -> Unit,
@@ -377,63 +375,6 @@ fun HomeDashboardScreen(
                             onCardClick = { onOpenShow(highlightShow) },
                         )
                     }
-                }
-            }
-        }
-
-        item(key = "home_organizer_card") {
-            Card(
-                onClick = onOpenOrganizer,
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_organizer_card"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        shape = CircleShape,
-                    ) {
-                        Box(modifier = Modifier.padding(10.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.TravelExplore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_organizer_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.home_organizer_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.home_organizer_title),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
                 }
             }
         }

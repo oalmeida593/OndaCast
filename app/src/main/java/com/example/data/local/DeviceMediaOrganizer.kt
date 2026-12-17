@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import com.example.data.model.AUDIOBOOK_LONG_DURATION_MS
 import com.example.data.model.DEVICE_AUDIOBOOK_FEED_KEY
@@ -45,6 +46,7 @@ data class MovedTrackInfo(
 data class MoveFilesResult(
     val movedTracks: List<MovedTrackInfo>,
     val pendingDeleteIntentSender: IntentSender? = null,
+    val pendingDeleteUris: List<Uri> = emptyList(),
     val skippedAlreadyThereCount: Int = 0,
     val skippedProtectedCount: Int = 0,
     val copiedOnlyCount: Int = 0,
@@ -309,11 +311,13 @@ class DeviceMediaOrganizer(
         tracks: List<EpisodeItem>,
         targetTreeUri: Uri,
         targetDisplayName: String,
+        buildDeleteIntentSender: Boolean = true,
     ): MoveFilesResult = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val targetRootId = DocumentsContract.getTreeDocumentId(targetTreeUri)
         val targetDirDocUri = DocumentsContract.buildDocumentUriUsingTree(targetTreeUri, targetRootId)
-        val existingDestNames = queryChildDisplayNames(targetTreeUri, targetRootId).toMutableSet()
+        val targetRelDir = extractTreeRelativeDir(targetRootId)
+        val existingChildSizes = queryChildDisplaySizes(targetTreeUri, targetRootId)
 
         val moved = mutableListOf<MovedTrackInfo>()
         val pendingDeleteUris = mutableListOf<Uri>()
@@ -330,6 +334,11 @@ class DeviceMediaOrganizer(
                     skippedProtected++
                     continue
                 }
+                if (isAlreadyInTargetDirectory(track.relativePath, targetRelDir)) {
+                    skippedAlreadyThere++
+                    continue
+                }
+
                 val sourceUri = Uri.parse(track.audioUrl)
                 val sourceFileName = resolveSourceFileName(sourceUri, track)
                 val mimeType = resolver.getType(sourceUri) ?: guessAudioMimeType(sourceFileName)
@@ -372,14 +381,23 @@ class DeviceMediaOrganizer(
                                     deletedSource = true,
                                 )
                             )
-                            existingDestNames.add(sourceFileName.lowercase(Locale.US))
+                            existingChildSizes[sourceFileName.lowercase(Locale.US)] = queryUriByteSize(movedUri)
                             continue
                         }
                     }
                 }
 
+                // Skip copying if destination already contains the exact same filename and byte size
+                val lowerSourceName = sourceFileName.lowercase(Locale.US)
+                val existingDestSize = existingChildSizes[lowerSourceName]
+                val sourceByteSize = queryUriByteSize(sourceUri)
+                if (existingDestSize != null && sourceByteSize > 0L && existingDestSize == sourceByteSize) {
+                    skippedAlreadyThere++
+                    continue
+                }
+
                 // Fallback: copy stream into destination SAF document + delete source
-                val uniqueName = makeUniqueFileName(sourceFileName, existingDestNames)
+                val uniqueName = makeUniqueFileName(sourceFileName, existingChildSizes.keys)
                 val createdDocUri = DocumentsContract.createDocument(
                     resolver,
                     targetDirDocUri,
@@ -407,7 +425,7 @@ class DeviceMediaOrganizer(
                     continue
                 }
 
-                existingDestNames.add(uniqueName.lowercase(Locale.US))
+                existingChildSizes[uniqueName.lowercase(Locale.US)] = bytesCopied
                 var deletedSource = false
                 if (DocumentsContract.isDocumentUri(context, sourceUri)) {
                     deletedSource = try {
@@ -445,7 +463,7 @@ class DeviceMediaOrganizer(
             }
         }
 
-        val deleteIntentSender: IntentSender? = if (pendingDeleteUris.isNotEmpty()) {
+        val deleteIntentSender: IntentSender? = if (buildDeleteIntentSender && pendingDeleteUris.isNotEmpty()) {
             createMediaStoreDeleteIntentSender(pendingDeleteUris)
         } else {
             null
@@ -454,6 +472,7 @@ class DeviceMediaOrganizer(
         MoveFilesResult(
             movedTracks = moved,
             pendingDeleteIntentSender = deleteIntentSender,
+            pendingDeleteUris = pendingDeleteUris,
             skippedAlreadyThereCount = skippedAlreadyThere,
             skippedProtectedCount = skippedProtected,
             copiedOnlyCount = copiedOnlyCount,
@@ -461,17 +480,17 @@ class DeviceMediaOrganizer(
         )
     }
 
-    private fun createMediaStoreDeleteIntentSender(uris: List<Uri>): IntentSender? {
+    fun createMediaStoreDeleteIntentSender(uris: List<Uri>): IntentSender? {
         if (uris.isEmpty()) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             return try {
-                MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+                MediaStore.createDeleteRequest(context.contentResolver, uris.distinct()).intentSender
             } catch (_: Exception) {
                 null
             }
         }
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-            for (uri in uris) {
+            for (uri in uris.distinct()) {
                 try {
                     context.contentResolver.delete(uri, null, null)
                 } catch (sec: RecoverableSecurityException) {
@@ -483,27 +502,59 @@ class DeviceMediaOrganizer(
         return null
     }
 
-    private fun queryChildDisplayNames(treeUri: Uri, rootDocId: String): Set<String> {
-        val names = mutableSetOf<String>()
+    private fun queryChildDisplaySizes(treeUri: Uri, rootDocId: String): MutableMap<String, Long> {
+        val entries = mutableMapOf<String, Long>()
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, rootDocId)
         try {
             context.contentResolver.query(
                 childrenUri,
-                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                ),
                 null,
                 null,
                 null,
             )?.use { cursor ->
-                val idx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                 while (cursor.moveToNext()) {
-                    if (idx >= 0 && !cursor.isNull(idx)) {
-                        names.add(cursor.getString(idx).lowercase(Locale.US))
+                    val name = if (nameIdx >= 0 && !cursor.isNull(nameIdx)) cursor.getString(nameIdx) else null
+                    if (!name.isNullOrBlank()) {
+                        val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else -1L
+                        entries[name.lowercase(Locale.US)] = size
                     }
                 }
             }
         } catch (_: Exception) {
         }
-        return names
+        return entries
+    }
+
+    private fun queryUriByteSize(uri: Uri): Long {
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (cursor.moveToFirst() && idx >= 0 && !cursor.isNull(idx)) {
+                    val size = cursor.getLong(idx)
+                    if (size > 0L) return size
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return try {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                afd.length
+            } ?: -1L
+        } catch (_: Exception) {
+            -1L
+        }
     }
 
     private fun resolveSourceFileName(sourceUri: Uri, track: EpisodeItem): String {
@@ -721,6 +772,23 @@ class DeviceMediaOrganizer(
                 return true
             }
             return isInsideManagedMediaFolder(track.relativePath)
+        }
+
+        fun extractTreeRelativeDir(treeRootId: String): String {
+            return treeRootId
+                .substringAfter(':', treeRootId)
+                .replace('\\', '/')
+                .trim()
+                .trim('/')
+                .lowercase(Locale.US)
+        }
+
+        fun isAlreadyInTargetDirectory(trackRelativePath: String, targetRelDir: String): Boolean {
+            if (targetRelDir.isBlank()) return false
+            val normalized = trackRelativePath.replace('\\', '/').trim().trim('/')
+            if (!normalized.contains('/')) return false
+            val parentDir = normalized.substringBeforeLast('/').lowercase(Locale.US)
+            return parentDir == targetRelDir || parentDir.endsWith("/$targetRelDir")
         }
 
         fun classifyDuration(durationMs: Long): AudioDurationCategory {

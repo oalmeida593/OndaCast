@@ -895,9 +895,10 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             _organizerInternal.update { it.copy(isMovingFiles = true, errorMessage = null, statusMessage = null) }
             try {
                 var movedTotal = 0
+                var skippedAlreadyThereTotal = 0
                 var failedTotal = 0
                 var protectedFromMove = protectedSkipped
-                var pendingSender: IntentSender? = null
+                val allPendingDeleteUris = mutableListOf<Uri>()
 
                 if (audiobookTracks.isNotEmpty() && audiobookFolder != null) {
                     val res = repository.moveTracksToSystemFolder(
@@ -905,13 +906,13 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                         targetTreeUri = Uri.parse(audiobookFolder.treeUri),
                         targetDisplayName = audiobookFolder.displayName,
                         targetFeedUrlOverride = DEVICE_AUDIOBOOK_FEED_KEY,
+                        buildDeleteIntentSender = false,
                     )
                     movedTotal += res.movedTracks.size
+                    skippedAlreadyThereTotal += res.skippedAlreadyThereCount
                     failedTotal += res.failedCount
                     protectedFromMove += res.skippedProtectedCount
-                    if (res.pendingDeleteIntentSender != null) {
-                        pendingSender = res.pendingDeleteIntentSender
-                    }
+                    allPendingDeleteUris.addAll(res.pendingDeleteUris)
                 }
 
                 if (podcastTracks.isNotEmpty() && podcastFolder != null) {
@@ -920,13 +921,13 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                         targetTreeUri = Uri.parse(podcastFolder.treeUri),
                         targetDisplayName = podcastFolder.displayName,
                         targetFeedUrlOverride = DEVICE_PODCAST_FEED_KEY,
+                        buildDeleteIntentSender = false,
                     )
                     movedTotal += res.movedTracks.size
+                    skippedAlreadyThereTotal += res.skippedAlreadyThereCount
                     failedTotal += res.failedCount
                     protectedFromMove += res.skippedProtectedCount
-                    if (pendingSender == null && res.pendingDeleteIntentSender != null) {
-                        pendingSender = res.pendingDeleteIntentSender
-                    }
+                    allPendingDeleteUris.addAll(res.pendingDeleteUris)
                 }
 
                 if (shortTracks.isNotEmpty() && musicFolder != null) {
@@ -934,17 +935,26 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                         tracks = shortTracks,
                         targetTreeUri = Uri.parse(musicFolder.treeUri),
                         targetDisplayName = musicFolder.displayName,
+                        buildDeleteIntentSender = false,
                     )
                     movedTotal += res.movedTracks.size
+                    skippedAlreadyThereTotal += res.skippedAlreadyThereCount
                     failedTotal += res.failedCount
                     protectedFromMove += res.skippedProtectedCount
-                    if (pendingSender == null && res.pendingDeleteIntentSender != null) {
-                        pendingSender = res.pendingDeleteIntentSender
-                    }
+                    allPendingDeleteUris.addAll(res.pendingDeleteUris)
+                }
+
+                val pendingSender = if (allPendingDeleteUris.isNotEmpty()) {
+                    repository.createBatchDeleteIntentSender(allPendingDeleteUris)
+                } else {
+                    null
                 }
 
                 val summary = buildString {
                     append("$movedTotal arquivo(s) organizados por duração.")
+                    if (skippedAlreadyThereTotal > 0) {
+                        append(" $skippedAlreadyThereTotal já estavam na pasta.")
+                    }
                     if (protectedFromMove > 0) {
                         append(" $protectedFromMove download(s) de podcast/pasta protegidos.")
                     }

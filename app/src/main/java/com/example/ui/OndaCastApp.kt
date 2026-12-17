@@ -639,7 +639,6 @@ private fun MainTabOrDetailContent(
                     isPlaying = isPlaying,
                     onOpenSearch = { viewModel.selectTab(PodcastTab.DISCOVER) },
                     onOpenSettings = { viewModel.selectTab(PodcastTab.SETTINGS) },
-                    onOpenOrganizer = viewModel::openOrganizer,
                     onOpenBatchImport = onOpenBatchImport,
                     onOpenLibrarySection = viewModel::openLibrarySection,
                     onResumeMostRecent = onResumeMostRecentLocal,

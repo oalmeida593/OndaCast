@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import com.example.data.PodcastRepository
 import com.example.data.model.DEVICE_AUDIOBOOK_FEED_KEY
 import com.example.data.model.DEVICE_MUSIC_FEED_KEY
 import com.example.data.model.DEVICE_PODCAST_FEED_KEY
@@ -215,5 +216,102 @@ class DeviceMediaOrganizerTest {
             relativePath = "Download/Musica.mp3",
         )
         assertFalse(DeviceMediaOrganizer.isProtectedFromAutoOrganize(freeDownloadMusic))
+    }
+
+    @Test
+    fun detectsAlreadyInTargetDirectoryForMediaStoreAndLegacyPaths() {
+        val targetRel = DeviceMediaOrganizer.extractTreeRelativeDir("primary:Music/OndaCast")
+        assertEquals("music/ondacast", targetRel)
+
+        assertTrue(
+            DeviceMediaOrganizer.isAlreadyInTargetDirectory(
+                trackRelativePath = "Music/OndaCast/faixa.mp3",
+                targetRelDir = targetRel,
+            )
+        )
+        assertTrue(
+            DeviceMediaOrganizer.isAlreadyInTargetDirectory(
+                trackRelativePath = "/storage/emulated/0/Music/OndaCast/faixa.mp3",
+                targetRelDir = targetRel,
+            )
+        )
+        assertFalse(
+            DeviceMediaOrganizer.isAlreadyInTargetDirectory(
+                trackRelativePath = "Download/faixa.mp3",
+                targetRelDir = targetRel,
+            )
+        )
+        assertFalse(
+            DeviceMediaOrganizer.isAlreadyInTargetDirectory(
+                trackRelativePath = "Music/OndaCast/Subfolder/faixa.mp3",
+                targetRelDir = targetRel,
+            )
+        )
+    }
+
+    @Test
+    fun dedupeLocalTracksCollapsesCopiesWithoutHidingDistinctChapters() {
+        val downloadOrig = EpisodeItem(
+            id = "ms_1",
+            feedUrl = DEVICE_MUSIC_FEED_KEY,
+            podcastTitle = "Download",
+            podcastArtworkUrl = "",
+            title = "Musica Legal",
+            description = "",
+            audioUrl = "content://media/external/audio/media/1",
+            artworkUrl = "",
+            pubDate = "",
+            publishedEpochMs = 0L,
+            durationMs = 180_200L,
+            isLocal = true,
+            isShortAudio = true,
+            relativePath = "Download/Musica Legal.mp3",
+        )
+        val musicCopy = downloadOrig.copy(
+            id = "ms_2",
+            podcastTitle = "Music",
+            audioUrl = "content://media/external/audio/media/2",
+            relativePath = "Music/Musica Legal_1.mp3",
+        )
+        // Download vs copy in Music -> collapses to 1 item
+        val collapsedCross = PodcastRepository.dedupeLocalTracks(listOf(downloadOrig, musicCopy))
+        assertEquals(1, collapsedCross.size)
+
+        // Same folder original + _1 copy -> keeps original
+        val musicOrig = musicCopy.copy(
+            id = "ms_3",
+            audioUrl = "content://media/external/audio/media/3",
+            relativePath = "Music/Musica Legal.mp3",
+        )
+        val collapsedSame = PodcastRepository.dedupeLocalTracks(listOf(musicCopy, musicOrig))
+        assertEquals(listOf("ms_3"), collapsedSame.map { it.id })
+
+        // SAF folder track + MediaStore scan duplicate -> keeps SAF track
+        val safTrack = musicOrig.copy(
+            id = "saf_1",
+            feedUrl = "content://com.android.externalstorage.documents/tree/primary%3AMusic",
+            durationMs = 180_600L,
+        )
+        val collapsedSaf = PodcastRepository.dedupeLocalTracks(listOf(musicOrig, safTrack))
+        assertEquals(listOf("saf_1"), collapsedSaf.map { it.id })
+
+        // Distinct numbered chapters Part_1 and Part_2 with matching duration -> keeps both
+        val part1 = musicOrig.copy(
+            id = "ch_1",
+            feedUrl = DEVICE_AUDIOBOOK_FEED_KEY,
+            podcastTitle = "Livro",
+            title = "Part_1",
+            isShortAudio = false,
+            durationMs = 900_000L,
+            relativePath = "Audiobooks/Livro/Part_1.mp3",
+        )
+        val part2 = part1.copy(
+            id = "ch_2",
+            title = "Part_2",
+            audioUrl = "content://media/external/audio/media/4",
+            relativePath = "Audiobooks/Livro/Part_2.mp3",
+        )
+        val distinctParts = PodcastRepository.dedupeLocalTracks(listOf(part1, part2))
+        assertEquals(listOf("ch_1", "ch_2"), distinctParts.map { it.id })
     }
 }
