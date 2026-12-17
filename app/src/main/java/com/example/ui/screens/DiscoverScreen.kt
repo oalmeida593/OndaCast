@@ -98,20 +98,24 @@ fun DiscoverScreen(
 ) {
     val focusManager = LocalFocusManager.current
     val showingSearchResults = state.searchQuery.isNotBlank()
-    val matchingLocalFolders = if (showingSearchResults) {
-        val q = state.searchQuery.trim()
-        localFolders.filter {
-            it.title.contains(q, ignoreCase = true) || it.author.contains(q, ignoreCase = true)
+    val matchingLocalFolders = remember(showingSearchResults, state.searchQuery, localFolders) {
+        if (showingSearchResults) {
+            val q = state.searchQuery.trim()
+            localFolders.filter {
+                it.title.contains(q, ignoreCase = true) || it.author.contains(q, ignoreCase = true)
+            }
+        } else {
+            emptyList()
         }
-    } else {
-        emptyList()
     }
-    val visibleShows = if (showingSearchResults) {
-        state.searchResults
-    } else if (state.selectedGenre == "Todos") {
-        state.featuredShows
-    } else {
-        state.featuredShows.filter { it.genre.equals(state.selectedGenre, ignoreCase = true) }
+    val visibleShows = remember(showingSearchResults, state.searchResults, state.selectedGenre, state.featuredShows) {
+        if (showingSearchResults) {
+            state.searchResults
+        } else if (state.selectedGenre == "Todos") {
+            state.featuredShows
+        } else {
+            state.featuredShows.filter { it.genre.equals(state.selectedGenre, ignoreCase = true) }
+        }
     }
 
     LazyColumn(
@@ -219,7 +223,7 @@ fun DiscoverScreen(
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(discoverGenres, key = { it }) { genre ->
+                    items(discoverGenres, key = { it }, contentType = { "genre_chip" }) { genre ->
                         val selected = state.selectedGenre == genre
                         FilterChip(
                             selected = selected,
@@ -274,7 +278,7 @@ fun DiscoverScreen(
                     color = MaterialTheme.colorScheme.secondary,
                 )
             }
-            items(matchingLocalFolders, key = { "search_local_${it.treeUri}" }) { folder ->
+            items(matchingLocalFolders, key = { "search_local_${it.treeUri}" }, contentType = { "folder" }) { folder ->
                 LocalFolderCard(
                     folder = folder,
                     onOpen = { onOpenLocalFolder(folder) },
@@ -300,7 +304,7 @@ fun DiscoverScreen(
             }
         }
 
-        items(visibleShows, key = { it.feedUrl }) { show ->
+        items(visibleShows, key = { it.feedUrl }, contentType = { "podcast_show" }) { show ->
             PodcastShowCard(
                 show = show,
                 onClick = { onOpenShow(show) },
@@ -408,6 +412,7 @@ fun PodcastShowCard(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
@@ -425,7 +430,7 @@ fun PodcastShowCard(
                 contentDescription = show.title,
                 cornerRadius = 14.dp,
                 modifier = Modifier.size(72.dp),
-            targetSizePx = 256,
+                targetSizePx = 192,
             )
 
             Column(

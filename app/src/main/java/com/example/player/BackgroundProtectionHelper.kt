@@ -34,6 +34,17 @@ class AppBehaviorPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_COVER_DOWNLOAD, enabled).apply()
     }
 
+    fun getAudiobookTargetFolder(): Pair<String, String> =
+        prefs.getString(KEY_AUDIOBOOK_TARGET_URI, "").orEmpty() to
+            prefs.getString(KEY_AUDIOBOOK_TARGET_NAME, "").orEmpty()
+
+    fun setAudiobookTargetFolder(treeUri: String, displayName: String) {
+        prefs.edit()
+            .putString(KEY_AUDIOBOOK_TARGET_URI, treeUri)
+            .putString(KEY_AUDIOBOOK_TARGET_NAME, displayName)
+            .apply()
+    }
+
     fun getPodcastTargetFolder(): Pair<String, String> =
         prefs.getString(KEY_PODCAST_TARGET_URI, "").orEmpty() to
             prefs.getString(KEY_PODCAST_TARGET_NAME, "").orEmpty()
@@ -56,15 +67,39 @@ class AppBehaviorPreferences(context: Context) {
             .apply()
     }
 
+    fun getManualTrackCategoryMap(): Map<String, String> {
+        val raw = prefs.getStringSet(KEY_MANUAL_TRACK_CATEGORIES, emptySet()).orEmpty()
+        if (raw.isEmpty()) return emptyMap()
+        val result = HashMap<String, String>(raw.size)
+        for (entry in raw) {
+            val sep = entry.indexOf('|')
+            if (sep > 0 && sep < entry.lastIndex) {
+                result[entry.substring(0, sep)] = entry.substring(sep + 1)
+            }
+        }
+        return result
+    }
+
+    fun setManualTrackCategory(trackId: String, feedKey: String) {
+        val existing = prefs.getStringSet(KEY_MANUAL_TRACK_CATEGORIES, emptySet()).orEmpty()
+            .filterNot { it.startsWith("$trackId|") }
+            .toMutableSet()
+        existing.add("$trackId|$feedKey")
+        prefs.edit().putStringSet(KEY_MANUAL_TRACK_CATEGORIES, existing).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "ondacast_behavior_prefs"
         private const val KEY_AUTO_MONITOR_FOLDERS = "auto_monitor_folders_enabled"
         private const val KEY_KEEP_BACKGROUND_SESSION = "keep_background_session_enabled"
         private const val KEY_AUTO_COVER_DOWNLOAD = "auto_cover_download_enabled"
+        private const val KEY_AUDIOBOOK_TARGET_URI = "audiobook_target_tree_uri"
+        private const val KEY_AUDIOBOOK_TARGET_NAME = "audiobook_target_tree_name"
         private const val KEY_PODCAST_TARGET_URI = "podcast_target_tree_uri"
         private const val KEY_PODCAST_TARGET_NAME = "podcast_target_tree_name"
         private const val KEY_MUSIC_TARGET_URI = "music_target_tree_uri"
         private const val KEY_MUSIC_TARGET_NAME = "music_target_tree_name"
+        private const val KEY_MANUAL_TRACK_CATEGORIES = "manual_track_categories"
     }
 }
 

@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -98,7 +99,7 @@ fun AudiobooksScreen(
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val audiobookFolders = state.folders.filter { it.audiobookTrackCount > 0 }
+    val audiobookFolders = remember(state.folders) { state.folders.filter { it.audiobookTrackCount > 0 } }
     val showResumeCard = state.mostRecentTrack != null && state.filter != LocalAudioFilter.MUSIC_SHORT
 
     LazyColumn(
@@ -366,7 +367,7 @@ fun AudiobooksScreen(
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                         }
-                        items(audiobookFolders, key = { it.treeUri }) { folder ->
+                        items(audiobookFolders, key = { it.treeUri }, contentType = { "folder" }) { folder ->
                             LocalFolderCard(
                                 folder = folder,
                                 onOpen = { onOpenFolder(folder) },
@@ -418,7 +419,7 @@ fun AudiobooksScreen(
                             }
                         }
                     } else {
-                        items(state.shortTracks, key = { "short_${it.id}" }) { track ->
+                        items(state.shortTracks, key = { "short_${it.id}" }, contentType = { "episode" }) { track ->
                             EpisodeRowCard(
                                 episode = track,
                                 isCurrent = track.id == currentPlayingId,
@@ -439,7 +440,7 @@ fun AudiobooksScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                     }
-                    items(state.folders, key = { it.treeUri }) { folder ->
+                    items(state.folders, key = { it.treeUri }, contentType = { "folder" }) { folder ->
                         LocalFolderCard(
                             folder = folder,
                             onOpen = { onOpenFolder(folder) },
@@ -583,6 +584,7 @@ fun LocalFolderCard(
         onClick = onOpen,
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
@@ -600,7 +602,7 @@ fun LocalFolderCard(
                 contentDescription = folder.title,
                 cornerRadius = 14.dp,
                 modifier = Modifier.size(72.dp),
-            targetSizePx = 256,
+                targetSizePx = 192,
             )
 
             Column(
@@ -705,14 +707,18 @@ fun LocalFolderDetailScreen(
     BackHandler(onBack = onBack)
 
     val folder = state.folder ?: return
-    val savedTrack = state.tracks.firstOrNull { it.id == folder.lastTrackId }
-        ?: state.tracks.firstOrNull { !it.isShortAudio }
-        ?: state.tracks.firstOrNull()
+    val savedTrack = remember(state.tracks, folder.lastTrackId) {
+        state.tracks.firstOrNull { it.id == folder.lastTrackId }
+            ?: state.tracks.firstOrNull { !it.isShortAudio }
+            ?: state.tracks.firstOrNull()
+    }
 
-    val filteredTracks = when (state.filter) {
-        LocalAudioFilter.AUDIOBOOKS -> state.tracks.filter { !it.isShortAudio }
-        LocalAudioFilter.MUSIC_SHORT -> state.tracks.filter { it.isShortAudio }
-        LocalAudioFilter.ALL -> state.tracks
+    val filteredTracks = remember(state.tracks, state.filter) {
+        when (state.filter) {
+            LocalAudioFilter.AUDIOBOOKS -> state.tracks.filter { !it.isShortAudio }
+            LocalAudioFilter.MUSIC_SHORT -> state.tracks.filter { it.isShortAudio }
+            LocalAudioFilter.ALL -> state.tracks
+        }
     }
 
     LazyColumn(
@@ -946,7 +952,7 @@ fun LocalFolderDetailScreen(
             }
         }
 
-        items(filteredTracks, key = { it.id }) { track ->
+        items(filteredTracks, key = { it.id }, contentType = { "episode" }) { track ->
             EpisodeRowCard(
                 episode = track,
                 isCurrent = track.id == currentPlayingId,

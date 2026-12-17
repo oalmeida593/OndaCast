@@ -321,7 +321,13 @@ interface PodcastDao {
     @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 1 AND feedUrl = 'device://scanned_music' ORDER BY trackNumber ASC, title ASC")
     fun observeAllLocalShortTracks(): Flow<List<EpisodeEntity>>
 
+    @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 0 AND feedUrl = 'device://scanned_audiobooks' ORDER BY publishedEpochMs DESC, trackNumber ASC, title ASC")
+    fun observeAllLocalAudiobookTracks(): Flow<List<EpisodeEntity>>
+
     @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 0 AND feedUrl = 'device://scanned_podcasts' ORDER BY publishedEpochMs DESC, trackNumber ASC, title ASC")
+    fun observeAllLocalPodcastTracks(): Flow<List<EpisodeEntity>>
+
+    @Query("SELECT * FROM episodes WHERE isLocal = 1 AND isShortAudio = 0 AND feedUrl IN ('device://scanned_podcasts', 'device://scanned_audiobooks') ORDER BY publishedEpochMs DESC, trackNumber ASC, title ASC")
     fun observeAllLocalLongTracks(): Flow<List<EpisodeEntity>>
 
     @Query("SELECT * FROM episodes WHERE isLocal = 1 ORDER BY isShortAudio ASC, trackNumber ASC, title ASC")
@@ -439,6 +445,9 @@ interface PodcastDao {
         newRelativePath: String,
         newPodcastTitle: String,
     )
+
+    @Query("UPDATE episodes SET feedUrl = :feedUrl WHERE id = :episodeId")
+    suspend fun updateEpisodeFeedUrl(episodeId: String, feedUrl: String)
 }
 
 @Database(

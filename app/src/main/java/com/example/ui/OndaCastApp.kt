@@ -102,7 +102,8 @@ fun OndaCastApp(
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
     val coverDownloadState by viewModel.coverDownloadState.collectAsStateWithLifecycle()
     val coverPickerState by viewModel.coverPickerState.collectAsStateWithLifecycle()
-    val localLongTracks by viewModel.localLongTracks.collectAsStateWithLifecycle()
+    val localAudiobookTracks by viewModel.localAudiobookTracks.collectAsStateWithLifecycle()
+    val localPodcastTracks by viewModel.localPodcastTracks.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playlistDetailState by viewModel.playlistDetailState.collectAsStateWithLifecycle()
     val playlistPickerEpisode by viewModel.playlistPickerEpisode.collectAsStateWithLifecycle()
@@ -281,7 +282,8 @@ fun OndaCastApp(
                                         isBatteryOptimizationIgnored = playbackOverview.isBatteryOptimizationIgnored,
                                         bluetoothAutoResumeEnabled = playbackOverview.bluetoothAutoResumeEnabled,
                                         coverDownloadState = coverDownloadState,
-                                        localLongTracks = localLongTracks,
+                                        localAudiobookTracks = localAudiobookTracks,
+                                        localPodcastTracks = localPodcastTracks,
                                         playlists = playlists,
                                         playlistDetailState = playlistDetailState,
                                         favoriteEpisodes = favoriteEpisodes,
@@ -380,7 +382,8 @@ fun OndaCastApp(
                             isBatteryOptimizationIgnored = playbackOverview.isBatteryOptimizationIgnored,
                             bluetoothAutoResumeEnabled = playbackOverview.bluetoothAutoResumeEnabled,
                             coverDownloadState = coverDownloadState,
-                            localLongTracks = localLongTracks,
+                            localAudiobookTracks = localAudiobookTracks,
+                            localPodcastTracks = localPodcastTracks,
                             playlists = playlists,
                             playlistDetailState = playlistDetailState,
                             favoriteEpisodes = favoriteEpisodes,
@@ -517,7 +520,8 @@ private fun MainTabOrDetailContent(
     isBatteryOptimizationIgnored: Boolean,
     bluetoothAutoResumeEnabled: Boolean,
     coverDownloadState: CoverDownloadUiState,
-    localLongTracks: List<EpisodeItem>,
+    localAudiobookTracks: List<EpisodeItem>,
+    localPodcastTracks: List<EpisodeItem>,
     playlists: List<PlaylistItem>,
     playlistDetailState: PlaylistDetailUiState,
     favoriteEpisodes: List<EpisodeItem>,
@@ -550,8 +554,10 @@ private fun MainTabOrDetailContent(
                 onToggleTrackSelection = viewModel::toggleOrganizerTrackSelection,
                 onSelectAllVisible = viewModel::selectAllOrganizerVisible,
                 onClearSelection = viewModel::clearOrganizerSelection,
+                onSaveAudiobookFolder = viewModel::saveAudiobookTargetFolder,
                 onSavePodcastFolder = viewModel::savePodcastTargetFolder,
                 onSaveMusicFolder = viewModel::saveMusicTargetFolder,
+                onMoveSelectedToAudiobookFolder = viewModel::moveSelectedToAudiobookFolder,
                 onMoveSelectedToPodcastFolder = viewModel::moveSelectedToPodcastFolder,
                 onMoveSelectedToMusicFolder = viewModel::moveSelectedToMusicFolder,
                 onMoveSelectedToCustomFolder = viewModel::moveSelectedToCustomFolder,
@@ -559,6 +565,8 @@ private fun MainTabOrDetailContent(
                 onPlayOrToggleTrack = onPlayOrToggle,
                 onToggleFavorite = viewModel::toggleEpisodeFavorite,
                 onAddToPlaylist = viewModel::openAddToPlaylistDialog,
+                onReclassifyToAudiobooks = viewModel::reclassifyTrackToAudiobooks,
+                onReclassifyToPodcasts = viewModel::reclassifyTrackToPodcasts,
                 onDismissMessages = viewModel::clearOrganizerMessages,
                 bottomContentPadding = bottomContentPadding,
             )
@@ -622,7 +630,8 @@ private fun MainTabOrDetailContent(
                 PodcastTab.HOME -> HomeDashboardScreen(
                     audiobooksState = audiobooksState,
                     featuredShows = discoverState.featuredShows,
-                    podcastsCount = localLongTracks.size + subscribedShows.size,
+                    audiobooksCount = localAudiobookTracks.size,
+                    podcastsCount = localPodcastTracks.size + subscribedShows.size,
                     playlistsCount = playlists.size,
                     favoritesCount = favoriteEpisodes.size + favoriteFolders.size + favoritePodcasts.size,
                     queueCount = queuedEpisodes.size + inProgressEpisodes.size,
@@ -646,7 +655,8 @@ private fun MainTabOrDetailContent(
                 PodcastTab.LIBRARY -> LibraryScreen(
                     localFolders = audiobooksState.folders,
                     shortTracks = audiobooksState.shortTracks,
-                    localLongTracks = localLongTracks,
+                    localAudiobookTracks = localAudiobookTracks,
+                    localPodcastTracks = localPodcastTracks,
                     subscribedShows = subscribedShows,
                     playlists = playlists,
                     favoriteEpisodes = favoriteEpisodes,
@@ -671,6 +681,8 @@ private fun MainTabOrDetailContent(
                     onRemoveFromQueue = viewModel::removeFromQueue,
                     onToggleEpisodeFavorite = viewModel::toggleEpisodeFavorite,
                     onAddToPlaylist = viewModel::openAddToPlaylistDialog,
+                    onMoveTrackToAudiobooks = viewModel::reclassifyTrackToAudiobooks,
+                    onMoveTrackToPodcasts = viewModel::reclassifyTrackToPodcasts,
                     onOpenPlaylist = viewModel::openPlaylist,
                     onPlayPlaylist = onPlayPlaylist,
                     onCreatePlaylist = { name, desc -> viewModel.createPlaylist(name, desc) },

@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -41,6 +43,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -90,8 +94,10 @@ fun OrganizerScreen(
     onToggleTrackSelection: (String) -> Unit,
     onSelectAllVisible: (List<String>, Boolean) -> Unit,
     onClearSelection: () -> Unit,
+    onSaveAudiobookFolder: (android.net.Uri) -> Unit,
     onSavePodcastFolder: (android.net.Uri) -> Unit,
     onSaveMusicFolder: (android.net.Uri) -> Unit,
+    onMoveSelectedToAudiobookFolder: () -> Unit,
     onMoveSelectedToPodcastFolder: () -> Unit,
     onMoveSelectedToMusicFolder: () -> Unit,
     onMoveSelectedToCustomFolder: (android.net.Uri) -> Unit,
@@ -99,6 +105,8 @@ fun OrganizerScreen(
     onPlayOrToggleTrack: (EpisodeItem) -> Unit,
     onToggleFavorite: (EpisodeItem) -> Unit,
     onAddToPlaylist: (EpisodeItem) -> Unit,
+    onReclassifyToAudiobooks: (EpisodeItem) -> Unit,
+    onReclassifyToPodcasts: (EpisodeItem) -> Unit,
     onDismissMessages: () -> Unit,
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
@@ -117,6 +125,12 @@ fun OrganizerScreen(
         } else {
             permissionDeniedNotice = true
         }
+    }
+
+    val audiobookFolderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) onSaveAudiobookFolder(uri)
     }
 
     val podcastFolderPicker = rememberLauncherForActivityResult(
@@ -146,13 +160,25 @@ fun OrganizerScreen(
         }
     }
 
-    val podcastCount = remember(state.allTracks) { state.allTracks.count { !it.isShortAudio } }
-    val musicCount = remember(state.allTracks) { state.allTracks.count { it.isShortAudio } }
+    val (audiobookCount, podcastCount, musicCount) = remember(state.allTracks) {
+        var ab = 0
+        var pod = 0
+        var mus = 0
+        for (t in state.allTracks) {
+            when {
+                t.isShortAudio -> mus++
+                t.isAudiobookTrack -> ab++
+                else -> pod++
+            }
+        }
+        Triple(ab, pod, mus)
+    }
 
     val visibleTracks = remember(state.allTracks, state.filter, state.searchQuery) {
         val byFilter = when (state.filter) {
             OrganizerFilter.ALL -> state.allTracks
-            OrganizerFilter.PODCAST_LONG -> state.allTracks.filter { !it.isShortAudio }
+            OrganizerFilter.AUDIOBOOK_LONG -> state.allTracks.filter { !it.isShortAudio && it.isAudiobookTrack }
+            OrganizerFilter.PODCAST_LONG -> state.allTracks.filter { !it.isShortAudio && !it.isAudiobookTrack }
             OrganizerFilter.MUSIC_SHORT -> state.allTracks.filter { it.isShortAudio }
         }
         val query = state.searchQuery.trim().lowercase()
@@ -363,6 +389,16 @@ fun OrganizerScreen(
                     )
 
                     SystemFolderPickerRow(
+                        icon = Icons.Rounded.MenuBook,
+                        label = stringResource(R.string.organizer_audiobook_folder_label),
+                        folderName = state.audiobookTargetFolder?.displayName,
+                        onPick = { audiobookFolderPicker.launch(null) },
+                        testTag = "organizer_pick_audiobook_folder",
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+                    SystemFolderPickerRow(
                         icon = Icons.Rounded.Podcasts,
                         label = stringResource(R.string.organizer_podcast_folder_label),
                         folderName = state.podcastTargetFolder?.displayName,
@@ -484,6 +520,29 @@ fun OrganizerScreen(
                                     .testTag("organizer_filter_all"),
                             )
                         }
+                        item(key = "org_filter_audiobooks") {
+                            FilterChip(
+                                selected = state.filter == OrganizerFilter.AUDIOBOOK_LONG,
+                                onClick = { onSelectFilter(OrganizerFilter.AUDIOBOOK_LONG) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MenuBook,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                label = {
+                                    Text("${stringResource(R.string.organizer_filter_audiobooks)} ($audiobookCount)")
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("organizer_filter_audiobooks"),
+                            )
+                        }
                         item(key = "org_filter_podcasts") {
                             FilterChip(
                                 selected = state.filter == OrganizerFilter.PODCAST_LONG,
@@ -590,6 +649,23 @@ fun OrganizerScreen(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            item(key = "move_btn_audiobooks") {
+                                FilledTonalButton(
+                                    onClick = onMoveSelectedToAudiobookFolder,
+                                    enabled = !state.isMovingFiles,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("organizer_move_audiobooks_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.organizer_move_audiobooks))
+                                }
+                            }
                             item(key = "move_btn_podcasts") {
                                 FilledTonalButton(
                                     onClick = onMoveSelectedToPodcastFolder,
@@ -646,7 +722,20 @@ fun OrganizerScreen(
                 }
             }
 
-            items(visibleTracks, key = { "org_${it.id}" }) { track ->
+            items(
+                items = visibleTracks,
+                key = { "org_${it.id}" },
+                contentType = { "org_track" },
+            ) { track ->
+                val reclassifyLabel = if (!track.isShortAudio) {
+                    if (track.isAudiobookTrack) {
+                        stringResource(R.string.move_to_podcasts_cd)
+                    } else {
+                        stringResource(R.string.move_to_audiobooks_cd)
+                    }
+                } else {
+                    null
+                }
                 OrganizerTrackRow(
                     track = track,
                     isSelected = track.id in state.selectedTrackIds,
@@ -656,6 +745,18 @@ fun OrganizerScreen(
                     onPlayOrToggle = { onPlayOrToggleTrack(track) },
                     onToggleFavorite = { onToggleFavorite(track) },
                     onAddToPlaylist = { onAddToPlaylist(track) },
+                    onReclassifyLabel = reclassifyLabel,
+                    onReclassify = if (!track.isShortAudio) {
+                        {
+                            if (track.isAudiobookTrack) {
+                                onReclassifyToPodcasts(track)
+                            } else {
+                                onReclassifyToAudiobooks(track)
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -725,7 +826,13 @@ private fun OrganizerTrackRow(
     onPlayOrToggle: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    onReclassifyLabel: String?,
+    onReclassify: (() -> Unit)?,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val formattedDuration = remember(track.durationMs) {
+        if (track.durationMs > 0L) formatDurationLabel(track.durationMs) else null
+    }
     Card(
         onClick = onToggleSelect,
         shape = MaterialTheme.shapes.medium,
@@ -736,6 +843,7 @@ private fun OrganizerTrackRow(
                 else -> MaterialTheme.colorScheme.surface
             },
         ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(
             width = if (isSelected || isCurrent) 1.5.dp else 1.dp,
             color = if (isSelected) {
@@ -766,7 +874,7 @@ private fun OrganizerTrackRow(
                 contentDescription = track.title,
                 cornerRadius = 10.dp,
                 modifier = Modifier.size(44.dp),
-            targetSizePx = 160,
+                targetSizePx = 128,
             )
 
             Column(
@@ -784,28 +892,35 @@ private fun OrganizerTrackRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val badgeContainer = when {
+                        track.isShortAudio -> MaterialTheme.colorScheme.secondaryContainer
+                        track.isAudiobookTrack -> MaterialTheme.colorScheme.tertiaryContainer
+                        else -> MaterialTheme.colorScheme.primaryContainer
+                    }
+                    val badgeTextColor = when {
+                        track.isShortAudio -> MaterialTheme.colorScheme.onSecondaryContainer
+                        track.isAudiobookTrack -> MaterialTheme.colorScheme.onTertiaryContainer
+                        else -> MaterialTheme.colorScheme.onPrimaryContainer
+                    }
+                    val badgeLabel = when {
+                        track.isShortAudio -> "Música"
+                        track.isAudiobookTrack -> "Audiolivro"
+                        else -> "Podcast"
+                    }
                     Surface(
-                        color = if (track.isShortAudio) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        },
+                        color = badgeContainer,
                         shape = RoundedCornerShape(6.dp),
                     ) {
                         Text(
-                            text = if (track.isShortAudio) "Música" else "Podcast",
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (track.isShortAudio) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            },
+                            color = badgeTextColor,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
-                    if (track.durationMs > 0L) {
+                    if (formattedDuration != null) {
                         Text(
-                            text = formatDurationLabel(track.durationMs),
+                            text = formattedDuration,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -823,28 +938,85 @@ private fun OrganizerTrackRow(
                 }
             }
 
-            IconButton(
-                onClick = onToggleFavorite,
-                modifier = Modifier.minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = stringResource(
-                        if (track.isFavorite) R.string.unfavorite_cd else R.string.favorite_cd
-                    ),
-                    tint = if (track.isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            IconButton(
-                onClick = onAddToPlaylist,
-                modifier = Modifier.minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                    contentDescription = stringResource(R.string.add_to_playlist_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.more_options_cd),
+                        tint = if (track.isFavorite) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                if (menuExpanded) {
+                    DropdownMenu(
+                        expanded = true,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (track.isFavorite) R.string.unfavorite_cd else R.string.favorite_cd
+                                    )
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = null,
+                                    tint = if (track.isFavorite) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleFavorite()
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.add_to_playlist_cd)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onAddToPlaylist()
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        )
+                        if (onReclassifyLabel != null && onReclassify != null) {
+                            DropdownMenuItem(
+                                text = { Text(onReclassifyLabel) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onReclassify()
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            )
+                        }
+                    }
+                }
             }
 
             FilledIconButton(

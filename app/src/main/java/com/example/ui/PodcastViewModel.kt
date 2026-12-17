@@ -4,12 +4,15 @@ import android.app.Application
 import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.BatchFolderScanProgress
 import com.example.data.MissingCoverDownloadProgress
 import com.example.data.PodcastRepository
 import com.example.data.local.PodcastDatabase
+import com.example.data.model.DEVICE_AUDIOBOOK_FEED_KEY
+import com.example.data.model.DEVICE_PODCAST_FEED_KEY
 import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
 import com.example.data.model.PlaylistItem
@@ -50,6 +53,7 @@ enum class PodcastTab {
     SETTINGS,
 }
 
+@Immutable
 data class DiscoverUiState(
     val searchQuery: String = "",
     val selectedGenre: String = "Todos",
@@ -62,6 +66,7 @@ data class DiscoverUiState(
     val rssDialogError: String? = null,
 )
 
+@Immutable
 data class DetailUiState(
     val show: PodcastShow? = null,
     val episodes: List<EpisodeItem> = emptyList(),
@@ -78,6 +83,7 @@ enum class LocalAudioFilter {
 enum class LibraryFilter {
     AUDIOBOOKS,
     MUSIC,
+    PODCASTS,
     PLAYLISTS,
     FAVORITES,
     QUEUE,
@@ -85,10 +91,12 @@ enum class LibraryFilter {
 
 enum class OrganizerFilter {
     ALL,
+    AUDIOBOOK_LONG,
     PODCAST_LONG,
     MUSIC_SHORT,
 }
 
+@Immutable
 data class MediaOrganizerUiState(
     val isOpen: Boolean = false,
     val isScanningDevice: Boolean = false,
@@ -97,6 +105,7 @@ data class MediaOrganizerUiState(
     val selectedTrackIds: Set<String> = emptySet(),
     val filter: OrganizerFilter = OrganizerFilter.ALL,
     val searchQuery: String = "",
+    val audiobookTargetFolder: SystemTargetFolder? = null,
     val podcastTargetFolder: SystemTargetFolder? = null,
     val musicTargetFolder: SystemTargetFolder? = null,
     val excludedWhatsAppCount: Int = 0,
@@ -105,11 +114,13 @@ data class MediaOrganizerUiState(
     val errorMessage: String? = null,
 )
 
+@Immutable
 data class PlaylistDetailUiState(
     val playlist: PlaylistItem? = null,
     val tracks: List<EpisodeItem> = emptyList(),
 )
 
+@Immutable
 data class PendingFolderCandidate(
     val uri: Uri,
     val displayName: String,
@@ -118,6 +129,7 @@ data class PendingFolderCandidate(
     val parentLabel: String? = null,
 )
 
+@Immutable
 data class BatchFolderImportUiState(
     val isOpen: Boolean = false,
     val isInspecting: Boolean = false,
@@ -125,6 +137,7 @@ data class BatchFolderImportUiState(
     val inspectionMessage: String? = null,
 )
 
+@Immutable
 data class AudiobooksUiState(
     val folders: List<LocalFolderBook> = emptyList(),
     val mostRecentTrack: EpisodeItem? = null,
@@ -138,6 +151,7 @@ data class AudiobooksUiState(
     val isAutoSyncing: Boolean = false,
 )
 
+@Immutable
 data class LocalFolderDetailUiState(
     val folder: LocalFolderBook? = null,
     val tracks: List<EpisodeItem> = emptyList(),
@@ -151,6 +165,7 @@ sealed interface CoverPickerTarget {
     data class Podcast(val feedUrl: String, val title: String, val author: String) : CoverPickerTarget
 }
 
+@Immutable
 data class CoverPickerUiState(
     val target: CoverPickerTarget? = null,
     val query: String = "",
@@ -163,6 +178,7 @@ data class CoverPickerUiState(
     val isOpen: Boolean get() = target != null
 }
 
+@Immutable
 data class CoverDownloadUiState(
     val autoDownloadEnabled: Boolean = true,
     val isDownloading: Boolean = false,
@@ -171,6 +187,7 @@ data class CoverDownloadUiState(
     val statusMessage: String? = null,
 )
 
+@Immutable
 data class LyricsUiState(
     val episodeId: String? = null,
     val isLoading: Boolean = false,
@@ -234,6 +251,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     private val _organizerInternal = MutableStateFlow(
         MediaOrganizerUiState(
+            audiobookTargetFolder = repository.getAudiobookTargetFolder(),
             podcastTargetFolder = repository.getPodcastTargetFolder(),
             musicTargetFolder = repository.getMusicTargetFolder(),
         )
@@ -278,6 +296,14 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     private val localShortTracksFlow: StateFlow<List<EpisodeItem>> =
         repository.observeAllLocalShortTracks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val localAudiobookTracks: StateFlow<List<EpisodeItem>> =
+        repository.observeAllLocalAudiobookTracks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val localPodcastTracks: StateFlow<List<EpisodeItem>> =
+        repository.observeAllLocalPodcastTracks()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val localLongTracks: StateFlow<List<EpisodeItem>> =
@@ -603,6 +629,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         _organizerInternal.update {
             it.copy(
                 isOpen = true,
+                audiobookTargetFolder = repository.getAudiobookTargetFolder(),
                 podcastTargetFolder = repository.getPodcastTargetFolder(),
                 musicTargetFolder = repository.getMusicTargetFolder(),
                 errorMessage = null,
@@ -630,7 +657,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         isScanningDevice = false,
                         excludedWhatsAppCount = summary.excludedWhatsAppCount,
-                        statusMessage = "${summary.totalTracks} áudios do aparelho (${summary.podcastCount} podcasts 10+ min, ${summary.musicCount} músicas < 10 min).$whatsappNote",
+                        statusMessage = "${summary.totalTracks} áudios (${summary.audiobookCount} audiolivros, ${summary.podcastCount} podcasts, ${summary.musicCount} músicas).$whatsappNote",
                     )
                 }
                 if (_autoCoverDownloadEnabled.value && summary.totalTracks > 0) {
@@ -696,6 +723,18 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun saveAudiobookTargetFolder(treeUri: Uri) {
+        takeReadWriteUriPermission(treeUri)
+        val saved = repository.saveAudiobookTargetFolder(treeUri)
+        _organizerInternal.update {
+            it.copy(
+                audiobookTargetFolder = saved,
+                statusMessage = "Pasta padrão de Audiolivros: \"${saved.displayName}\".",
+                errorMessage = null,
+            )
+        }
+    }
+
     fun savePodcastTargetFolder(treeUri: Uri) {
         takeReadWriteUriPermission(treeUri)
         val saved = repository.savePodcastTargetFolder(treeUri)
@@ -720,6 +759,23 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun moveSelectedToAudiobookFolder() {
+        val target = _organizerInternal.value.audiobookTargetFolder
+        if (target == null) {
+            _organizerInternal.update {
+                it.copy(errorMessage = "Escolha primeiro a pasta do sistema para Audiolivros.")
+            }
+            return
+        }
+        val tracks = resolveSelectedTracks()
+        moveTracksToFolderInternal(
+            tracks = tracks,
+            targetTreeUri = Uri.parse(target.treeUri),
+            targetDisplayName = target.displayName,
+            targetFeedUrlOverride = DEVICE_AUDIOBOOK_FEED_KEY,
+        )
+    }
+
     fun moveSelectedToPodcastFolder() {
         val target = _organizerInternal.value.podcastTargetFolder
         if (target == null) {
@@ -729,7 +785,12 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val tracks = resolveSelectedTracks()
-        moveTracksToFolderInternal(tracks, Uri.parse(target.treeUri), target.displayName)
+        moveTracksToFolderInternal(
+            tracks = tracks,
+            targetTreeUri = Uri.parse(target.treeUri),
+            targetDisplayName = target.displayName,
+            targetFeedUrlOverride = DEVICE_PODCAST_FEED_KEY,
+        )
     }
 
     fun moveSelectedToMusicFolder() {
@@ -741,7 +802,11 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val tracks = resolveSelectedTracks()
-        moveTracksToFolderInternal(tracks, Uri.parse(target.treeUri), target.displayName)
+        moveTracksToFolderInternal(
+            tracks = tracks,
+            targetTreeUri = Uri.parse(target.treeUri),
+            targetDisplayName = target.displayName,
+        )
     }
 
     fun moveSelectedToCustomFolder(treeUri: Uri) {
@@ -751,12 +816,31 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         moveTracksToFolderInternal(tracks, treeUri, displayName)
     }
 
+    fun reclassifyTrackToAudiobooks(episode: EpisodeItem) {
+        viewModelScope.launch {
+            repository.reclassifyLocalTrack(episode, DEVICE_AUDIOBOOK_FEED_KEY)
+            _organizerInternal.update {
+                it.copy(statusMessage = "\"${episode.title}\" enviado para Audiolivros.", errorMessage = null)
+            }
+        }
+    }
+
+    fun reclassifyTrackToPodcasts(episode: EpisodeItem) {
+        viewModelScope.launch {
+            repository.reclassifyLocalTrack(episode, DEVICE_PODCAST_FEED_KEY)
+            _organizerInternal.update {
+                it.copy(statusMessage = "\"${episode.title}\" enviado para Podcasts.", errorMessage = null)
+            }
+        }
+    }
+
     fun autoOrganizeByDuration() {
+        val audiobookFolder = _organizerInternal.value.audiobookTargetFolder
         val podcastFolder = _organizerInternal.value.podcastTargetFolder
         val musicFolder = _organizerInternal.value.musicTargetFolder
-        if (podcastFolder == null && musicFolder == null) {
+        if (audiobookFolder == null && podcastFolder == null && musicFolder == null) {
             _organizerInternal.update {
-                it.copy(errorMessage = "Defina ao menos uma pasta do sistema (Podcasts ou Músicas) antes de auto-organizar.")
+                it.copy(errorMessage = "Defina ao menos uma pasta do sistema (Audiolivros, Podcasts ou Músicas) antes de auto-organizar.")
             }
             return
         }
@@ -769,9 +853,18 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
-        val longTracks = if (podcastFolder != null) pool.filter { !it.isShortAudio } else emptyList()
+        val audiobookTracks = if (audiobookFolder != null) {
+            pool.filter { !it.isShortAudio && it.isAudiobookTrack }
+        } else {
+            emptyList()
+        }
+        val podcastTracks = if (podcastFolder != null) {
+            pool.filter { !it.isShortAudio && (audiobookFolder == null || !it.isAudiobookTrack) }
+        } else {
+            emptyList()
+        }
         val shortTracks = if (musicFolder != null) pool.filter { it.isShortAudio } else emptyList()
-        if (longTracks.isEmpty() && shortTracks.isEmpty()) {
+        if (audiobookTracks.isEmpty() && podcastTracks.isEmpty() && shortTracks.isEmpty()) {
             _organizerInternal.update {
                 it.copy(errorMessage = "Nenhum áudio correspondente às pastas configuradas foi encontrado.")
             }
@@ -785,15 +878,30 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                 var failedTotal = 0
                 var pendingSender: IntentSender? = null
 
-                if (longTracks.isNotEmpty() && podcastFolder != null) {
+                if (audiobookTracks.isNotEmpty() && audiobookFolder != null) {
                     val res = repository.moveTracksToSystemFolder(
-                        tracks = longTracks,
-                        targetTreeUri = Uri.parse(podcastFolder.treeUri),
-                        targetDisplayName = podcastFolder.displayName,
+                        tracks = audiobookTracks,
+                        targetTreeUri = Uri.parse(audiobookFolder.treeUri),
+                        targetDisplayName = audiobookFolder.displayName,
+                        targetFeedUrlOverride = DEVICE_AUDIOBOOK_FEED_KEY,
                     )
                     movedTotal += res.movedTracks.size
                     failedTotal += res.failedCount
                     if (res.pendingDeleteIntentSender != null) {
+                        pendingSender = res.pendingDeleteIntentSender
+                    }
+                }
+
+                if (podcastTracks.isNotEmpty() && podcastFolder != null) {
+                    val res = repository.moveTracksToSystemFolder(
+                        tracks = podcastTracks,
+                        targetTreeUri = Uri.parse(podcastFolder.treeUri),
+                        targetDisplayName = podcastFolder.displayName,
+                        targetFeedUrlOverride = DEVICE_PODCAST_FEED_KEY,
+                    )
+                    movedTotal += res.movedTracks.size
+                    failedTotal += res.failedCount
+                    if (pendingSender == null && res.pendingDeleteIntentSender != null) {
                         pendingSender = res.pendingDeleteIntentSender
                     }
                 }
@@ -844,6 +952,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         tracks: List<EpisodeItem>,
         targetTreeUri: Uri,
         targetDisplayName: String,
+        targetFeedUrlOverride: String? = null,
     ) {
         if (tracks.isEmpty()) {
             _organizerInternal.update {
@@ -858,6 +967,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                     tracks = tracks,
                     targetTreeUri = targetTreeUri,
                     targetDisplayName = targetDisplayName,
+                    targetFeedUrlOverride = targetFeedUrlOverride,
                 )
                 val msg = buildString {
                     append("${res.movedTracks.size} arquivo(s) movido(s) para \"$targetDisplayName\".")

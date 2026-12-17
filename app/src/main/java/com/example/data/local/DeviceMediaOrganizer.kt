@@ -11,6 +11,8 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import com.example.data.model.AUDIOBOOK_LONG_DURATION_MS
+import com.example.data.model.DEVICE_AUDIOBOOK_FEED_KEY
 import com.example.data.model.DEVICE_MUSIC_FEED_KEY
 import com.example.data.model.DEVICE_PODCAST_FEED_KEY
 import com.example.data.model.EpisodeItem
@@ -21,6 +23,7 @@ import java.io.File
 import java.util.Locale
 
 enum class AudioDurationCategory {
+    AUDIOBOOK_LONG,
     PODCAST_LONG,
     MUSIC_SHORT,
 }
@@ -49,11 +52,27 @@ data class MoveFilesResult(
 class DeviceMediaOrganizer(
     private val context: Context,
 ) {
+    private data class RawMediaStoreRow(
+        val mediaId: Long,
+        val displayName: String,
+        val rawTitle: String,
+        val rawArtist: String,
+        val rawAlbum: String,
+        val albumId: Long,
+        val durationMs: Long,
+        val dateModSec: Long,
+        val rawPath: String,
+        val normalizedRelPath: String,
+        val folderKey: String,
+    )
+
     suspend fun scanDeviceAudio(
         existingTracksById: Map<String, EpisodeEntity>,
+        manualFeedOverrides: Map<String, String> = emptyMap(),
     ): ScannedDeviceAudioResult = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        val tracks = mutableListOf<EpisodeItem>()
+        val rawRows = mutableListOf<RawMediaStoreRow>()
+        val longTracksPerFolder = HashMap<String, Int>()
         var excludedWhatsApp = 0
 
         val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -94,7 +113,7 @@ class DeviceMediaOrganizer(
             val modIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
             val pathIdx = cursor.getColumnIndex(pathColumn)
 
-            while (cursor.moveToNext() && tracks.size < 2000) {
+            while (cursor.moveToNext() && rawRows.size < 2000) {
                 val mediaId = if (idIdx >= 0) cursor.getLong(idIdx) else continue
                 val displayName = if (nameIdx >= 0 && !cursor.isNull(nameIdx)) cursor.getString(nameIdx).orEmpty() else ""
                 val rawTitle = if (titleIdx >= 0 && !cursor.isNull(titleIdx)) cursor.getString(titleIdx).orEmpty() else ""
@@ -122,82 +141,131 @@ class DeviceMediaOrganizer(
                     continue
                 }
 
-                val trackId = "ms_$mediaId"
-                val existing = existingTracksById[trackId]
-                val contentUri = ContentUris.withAppendedId(
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                    mediaId,
-                ).toString()
-
-                val category = classifyDuration(durationMs)
-                val isShort = category == AudioDurationCategory.MUSIC_SHORT
-                val folderName = extractFolderLabel(rawPath, isShort)
-                val cleanTitle = rawTitle.trim().ifBlank {
-                    displayName.substringBeforeLast('.').ifBlank { "Áudio $mediaId" }
-                }
-                val cleanArtist = rawArtist.trim().takeUnless {
-                    it.equals("<unknown>", ignoreCase = true) || it.equals("unknown", ignoreCase = true)
-                }.orEmpty()
-                val cleanAlbum = rawAlbum.trim().takeUnless {
-                    it.equals("<unknown>", ignoreCase = true) || it.equals("unknown", ignoreCase = true)
-                }.orEmpty()
-
-                val albumArtUri = if (albumId > 0L) {
-                    val candidateUri = ContentUris.withAppendedId(
-                        Uri.parse("content://media/external/audio/albumart"),
-                        albumId,
-                    )
-                    if (hasReadableMediaArtwork(resolver, candidateUri)) candidateUri.toString() else ""
-                } else {
-                    ""
+                val folderKey = extractFolderKey(rawPath)
+                if (durationMs >= SHORT_AUDIO_THRESHOLD_MS && folderKey.isNotBlank()) {
+                    longTracksPerFolder[folderKey] = (longTracksPerFolder[folderKey] ?: 0) + 1
                 }
 
-                val description = buildString {
-                    if (cleanArtist.isNotBlank() && cleanAlbum.isNotBlank()) {
-                        append("$cleanArtist • $cleanAlbum")
-                    } else if (cleanArtist.isNotBlank()) {
-                        append(cleanArtist)
-                    } else if (cleanAlbum.isNotBlank()) {
-                        append(cleanAlbum)
-                    } else {
-                        append(if (isShort) "Música do aparelho" else "Áudio longo do aparelho")
-                    }
-                }
-
-                val existingArt = existing?.artworkUrl.orEmpty()
-                val validExistingArt = if (existingArt.startsWith("content://media/external/audio/albumart")) {
-                    if (hasReadableMediaArtwork(resolver, Uri.parse(existingArt))) existingArt else ""
-                } else {
-                    existingArt
-                }
-                val resolvedArtwork = validExistingArt.ifBlank { albumArtUri }
-                val resolvedFeedKey = if (isShort) DEVICE_MUSIC_FEED_KEY else DEVICE_PODCAST_FEED_KEY
-
-                tracks.add(
-                    EpisodeItem(
-                        id = trackId,
-                        feedUrl = resolvedFeedKey,
-                        podcastTitle = folderName,
-                        podcastArtworkUrl = resolvedArtwork,
-                        title = cleanTitle,
-                        description = description,
-                        audioUrl = contentUri,
-                        artworkUrl = resolvedArtwork,
-                        pubDate = folderName,
-                        publishedEpochMs = dateModSec * 1000L,
+                rawRows.add(
+                    RawMediaStoreRow(
+                        mediaId = mediaId,
+                        displayName = displayName,
+                        rawTitle = rawTitle,
+                        rawArtist = rawArtist,
+                        rawAlbum = rawAlbum,
+                        albumId = albumId,
                         durationMs = durationMs,
-                        positionMs = existing?.positionMs ?: 0L,
-                        isCompleted = existing?.isCompleted ?: false,
-                        queuedOrder = existing?.queuedOrder,
-                        lastPlayedAt = existing?.lastPlayedAt ?: 0L,
-                        isLocal = true,
-                        trackNumber = tracks.size + 1,
-                        isShortAudio = isShort,
-                        isFavorite = existing?.isFavorite ?: false,
-                        relativePath = normalizedRelPath.ifBlank { displayName },
+                        dateModSec = dateModSec,
+                        rawPath = rawPath,
+                        normalizedRelPath = normalizedRelPath,
+                        folderKey = folderKey,
                     )
                 )
             }
+        }
+
+        val tracks = ArrayList<EpisodeItem>(rawRows.size)
+        for ((index, row) in rawRows.withIndex()) {
+            val trackId = "ms_${row.mediaId}"
+            val existing = existingTracksById[trackId]
+            val contentUri = ContentUris.withAppendedId(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                row.mediaId,
+            ).toString()
+
+            val folderLongCount = longTracksPerFolder[row.folderKey] ?: 1
+            val detectedCategory = classifyDeviceTrack(
+                durationMs = row.durationMs,
+                displayName = row.displayName,
+                relativePath = row.normalizedRelPath,
+                title = row.rawTitle,
+                album = row.rawAlbum,
+                folderLongCount = folderLongCount,
+            )
+            val isShort = detectedCategory == AudioDurationCategory.MUSIC_SHORT
+            val manualOverride = manualFeedOverrides[trackId]
+            val resolvedFeedKey = when {
+                isShort -> DEVICE_MUSIC_FEED_KEY
+                manualOverride == DEVICE_AUDIOBOOK_FEED_KEY || manualOverride == DEVICE_PODCAST_FEED_KEY -> manualOverride
+                existing?.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY &&
+                    existing.audioUrl.startsWith("content://com.android.externalstorage") -> DEVICE_AUDIOBOOK_FEED_KEY
+                existing?.feedUrl == DEVICE_PODCAST_FEED_KEY &&
+                    existing.audioUrl.startsWith("content://com.android.externalstorage") -> DEVICE_PODCAST_FEED_KEY
+                detectedCategory == AudioDurationCategory.AUDIOBOOK_LONG -> DEVICE_AUDIOBOOK_FEED_KEY
+                else -> DEVICE_PODCAST_FEED_KEY
+            }
+
+            val folderName = extractFolderLabel(row.rawPath, resolvedFeedKey)
+            val cleanTitle = row.rawTitle.trim().ifBlank {
+                row.displayName.substringBeforeLast('.').ifBlank { "Áudio ${row.mediaId}" }
+            }
+            val cleanArtist = row.rawArtist.trim().takeUnless {
+                it.equals("<unknown>", ignoreCase = true) || it.equals("unknown", ignoreCase = true)
+            }.orEmpty()
+            val cleanAlbum = row.rawAlbum.trim().takeUnless {
+                it.equals("<unknown>", ignoreCase = true) || it.equals("unknown", ignoreCase = true)
+            }.orEmpty()
+
+            val albumArtUri = if (row.albumId > 0L) {
+                val candidateUri = ContentUris.withAppendedId(
+                    Uri.parse("content://media/external/audio/albumart"),
+                    row.albumId,
+                )
+                if (hasReadableMediaArtwork(resolver, candidateUri)) candidateUri.toString() else ""
+            } else {
+                ""
+            }
+
+            val description = buildString {
+                if (cleanArtist.isNotBlank() && cleanAlbum.isNotBlank()) {
+                    append("$cleanArtist • $cleanAlbum")
+                } else if (cleanArtist.isNotBlank()) {
+                    append(cleanArtist)
+                } else if (cleanAlbum.isNotBlank()) {
+                    append(cleanAlbum)
+                } else {
+                    append(
+                        when (resolvedFeedKey) {
+                            DEVICE_MUSIC_FEED_KEY -> "Música do aparelho"
+                            DEVICE_AUDIOBOOK_FEED_KEY -> "Audiolivro do aparelho"
+                            else -> "Podcast / áudio longo"
+                        }
+                    )
+                }
+            }
+
+            val existingArt = existing?.artworkUrl.orEmpty()
+            val validExistingArt = if (existingArt.startsWith("content://media/external/audio/albumart")) {
+                if (hasReadableMediaArtwork(resolver, Uri.parse(existingArt))) existingArt else ""
+            } else {
+                existingArt
+            }
+            val resolvedArtwork = validExistingArt.ifBlank { albumArtUri }
+
+            tracks.add(
+                EpisodeItem(
+                    id = trackId,
+                    feedUrl = resolvedFeedKey,
+                    podcastTitle = folderName,
+                    podcastArtworkUrl = resolvedArtwork,
+                    title = cleanTitle,
+                    description = description,
+                    audioUrl = contentUri,
+                    artworkUrl = resolvedArtwork,
+                    pubDate = folderName,
+                    publishedEpochMs = row.dateModSec * 1000L,
+                    durationMs = row.durationMs,
+                    positionMs = existing?.positionMs ?: 0L,
+                    isCompleted = existing?.isCompleted ?: false,
+                    queuedOrder = existing?.queuedOrder,
+                    lastPlayedAt = existing?.lastPlayedAt ?: 0L,
+                    isLocal = true,
+                    trackNumber = index + 1,
+                    isShortAudio = isShort,
+                    isFavorite = existing?.isFavorite ?: false,
+                    relativePath = row.normalizedRelPath.ifBlank { row.displayName },
+                )
+            )
         }
 
         ScannedDeviceAudioResult(
@@ -464,7 +532,17 @@ class DeviceMediaOrganizer(
         }
     }
 
-    private fun extractFolderLabel(rawPath: String, isShort: Boolean): String {
+    private fun extractFolderKey(rawPath: String): String {
+        val trimmed = rawPath.trim().trimEnd('/')
+        if (trimmed.isBlank()) return ""
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            trimmed.lowercase(Locale.US)
+        } else {
+            File(trimmed).parent?.lowercase(Locale.US).orEmpty()
+        }
+    }
+
+    private fun extractFolderLabel(rawPath: String, feedKey: String): String {
         val trimmed = rawPath.trim().trimEnd('/')
         val segment = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             trimmed.substringAfterLast('/').ifBlank { trimmed }
@@ -472,7 +550,11 @@ class DeviceMediaOrganizer(
             File(trimmed).parentFile?.name.orEmpty()
         }
         return segment.ifBlank {
-            if (isShort) "Músicas do Aparelho" else "Podcasts (10+ min)"
+            when (feedKey) {
+                DEVICE_MUSIC_FEED_KEY -> "Músicas do Aparelho"
+                DEVICE_AUDIOBOOK_FEED_KEY -> "Audiolivros do Aparelho"
+                else -> "Podcasts (10+ min)"
+            }
         }
     }
 
@@ -491,12 +573,66 @@ class DeviceMediaOrganizer(
     }
 
     companion object {
+        private val AUDIOBOOK_EXT_SET = setOf("m4b", "aa", "aax")
+        private val AUDIOBOOK_KEYWORDS = listOf(
+            "audiobook", "audio book", "audiolivro", "audio livro",
+            "livro", "livros", "books", "book", "audible",
+            "storytel", "ubook", "tocalivros", "capitulo", "capítulo", "chapter",
+        )
+        private val PODCAST_KEYWORDS = listOf(
+            "podcast", "podcasts", "podpah", "nerdcast", "episodio", "episódio",
+            "entrevista", "radio", "rádio",
+        )
+        private val GENERIC_FOLDER_NAMES = setOf(
+            "download", "downloads", "music", "música", "musicas", "músicas", "audio", "audios", "áudios",
+        )
+
         fun classifyDuration(durationMs: Long): AudioDurationCategory {
             return if (durationMs >= SHORT_AUDIO_THRESHOLD_MS) {
                 AudioDurationCategory.PODCAST_LONG
             } else {
                 AudioDurationCategory.MUSIC_SHORT
             }
+        }
+
+        fun classifyDeviceTrack(
+            durationMs: Long,
+            displayName: String,
+            relativePath: String,
+            title: String,
+            album: String,
+            folderLongCount: Int = 1,
+        ): AudioDurationCategory {
+            if (durationMs < SHORT_AUDIO_THRESHOLD_MS) {
+                return AudioDurationCategory.MUSIC_SHORT
+            }
+
+            val ext = displayName.substringAfterLast('.', "").lowercase(Locale.US)
+            if (ext in AUDIOBOOK_EXT_SET) {
+                return AudioDurationCategory.AUDIOBOOK_LONG
+            }
+
+            val combined = "$relativePath $displayName $title $album".lowercase(Locale.US)
+            val hasPodcastHint = PODCAST_KEYWORDS.any { combined.contains(it) }
+            if (hasPodcastHint) {
+                return AudioDurationCategory.PODCAST_LONG
+            }
+
+            val hasAudiobookHint = AUDIOBOOK_KEYWORDS.any { combined.contains(it) }
+            if (hasAudiobookHint) {
+                return AudioDurationCategory.AUDIOBOOK_LONG
+            }
+
+            val parentFolder = relativePath.substringBeforeLast('/', "").substringAfterLast('/').lowercase(Locale.US)
+            if (folderLongCount >= 2 && parentFolder.isNotBlank() && parentFolder !in GENERIC_FOLDER_NAMES) {
+                return AudioDurationCategory.AUDIOBOOK_LONG
+            }
+
+            if (durationMs >= AUDIOBOOK_LONG_DURATION_MS) {
+                return AudioDurationCategory.AUDIOBOOK_LONG
+            }
+
+            return AudioDurationCategory.PODCAST_LONG
         }
 
         fun hasAudioScanPermission(context: Context): Boolean {

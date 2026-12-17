@@ -11,6 +11,7 @@ import com.example.data.local.PlaylistTrackEntity
 import com.example.data.local.PodcastDao
 import com.example.data.local.toDomain
 import com.example.data.local.toEntity
+import com.example.data.model.DEVICE_AUDIOBOOK_FEED_KEY
 import com.example.data.model.DEVICE_MUSIC_FEED_KEY
 import com.example.data.model.DEVICE_PODCAST_FEED_KEY
 import com.example.data.model.EpisodeItem
@@ -73,6 +74,7 @@ data class MissingCoverDownloadResult(
 
 data class DeviceScanSummary(
     val totalTracks: Int,
+    val audiobookCount: Int,
     val podcastCount: Int,
     val musicCount: Int,
     val excludedWhatsAppCount: Int,
@@ -178,13 +180,29 @@ class PodcastRepository(
         dao.observeMostRecentLocalAudiobookTrack().map { it?.toDomain() }.flowOn(Dispatchers.Default)
 
     fun observeAllLocalShortTracks(): Flow<List<EpisodeItem>> =
-        dao.observeAllLocalShortTracks().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+        dao.observeAllLocalShortTracks()
+            .map { list -> dedupeLocalTracks(list.map { it.toDomain() }) }
+            .flowOn(Dispatchers.Default)
+
+    fun observeAllLocalAudiobookTracks(): Flow<List<EpisodeItem>> =
+        dao.observeAllLocalAudiobookTracks()
+            .map { list -> dedupeLocalTracks(list.map { it.toDomain() }) }
+            .flowOn(Dispatchers.Default)
+
+    fun observeAllLocalPodcastTracks(): Flow<List<EpisodeItem>> =
+        dao.observeAllLocalPodcastTracks()
+            .map { list -> dedupeLocalTracks(list.map { it.toDomain() }) }
+            .flowOn(Dispatchers.Default)
 
     fun observeAllLocalLongTracks(): Flow<List<EpisodeItem>> =
-        dao.observeAllLocalLongTracks().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+        dao.observeAllLocalLongTracks()
+            .map { list -> dedupeLocalTracks(list.map { it.toDomain() }) }
+            .flowOn(Dispatchers.Default)
 
     fun observeAllLocalTracks(): Flow<List<EpisodeItem>> =
-        dao.observeAllLocalTracks().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+        dao.observeAllLocalTracks()
+            .map { list -> dedupeLocalTracks(list.map { it.toDomain() }) }
+            .flowOn(Dispatchers.Default)
 
     fun observeFavoriteEpisodes(): Flow<List<EpisodeItem>> =
         dao.observeFavoriteEpisodes().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
@@ -499,7 +517,8 @@ class PodcastRepository(
         // Index SAF imported folder tracks so MediaStore scan avoids creating duplicates
         val importedFolderFileKeys = existingAll
             .filter {
-                it.feedUrl != DEVICE_PODCAST_FEED_KEY &&
+                it.feedUrl != DEVICE_AUDIOBOOK_FEED_KEY &&
+                    it.feedUrl != DEVICE_PODCAST_FEED_KEY &&
                     it.feedUrl != DEVICE_MUSIC_FEED_KEY &&
                     it.relativePath.isNotBlank()
             }
@@ -508,10 +527,15 @@ class PodcastRepository(
 
         // Match previously moved MediaStore tracks so re-scans preserve playlists/favorites/progress
         val previousDeviceByFileDur = existingAll
-            .filter { it.feedUrl == DEVICE_PODCAST_FEED_KEY || it.feedUrl == DEVICE_MUSIC_FEED_KEY }
+            .filter {
+                it.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY ||
+                    it.feedUrl == DEVICE_PODCAST_FEED_KEY ||
+                    it.feedUrl == DEVICE_MUSIC_FEED_KEY
+            }
             .associateBy { "${it.relativePath.substringAfterLast('/').lowercase()}|${it.durationMs}" }
 
-        val scanResult = deviceMediaOrganizer.scanDeviceAudio(existingById)
+        val manualOverrides = behaviorPrefs.getManualTrackCategoryMap()
+        val scanResult = deviceMediaOrganizer.scanDeviceAudio(existingById, manualOverrides)
         val filteredTracks = scanResult.tracks.filter { track ->
             val key = "${track.relativePath.substringAfterLast('/').lowercase()}|${track.durationMs}"
             key !in importedFolderFileKeys
@@ -531,7 +555,18 @@ class PodcastRepository(
                 if (movedOld != null && movedOld.id != fresh.id) {
                     dao.rebindPlaylistEpisodeId(movedOld.id, fresh.id)
                 }
+                val preservedFeed = if (
+                    !fresh.isShortAudio &&
+                    manualOverrides[fresh.id] == null &&
+                    movedOld != null &&
+                    (movedOld.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY || movedOld.feedUrl == DEVICE_PODCAST_FEED_KEY)
+                ) {
+                    movedOld.feedUrl
+                } else {
+                    fresh.feedUrl
+                }
                 fresh.copy(
+                    feedUrl = preservedFeed,
                     artworkUrl = fresh.artworkUrl.ifBlank { old.artworkUrl },
                     podcastArtworkUrl = fresh.podcastArtworkUrl.ifBlank { old.podcastArtworkUrl },
                     positionMs = old.positionMs,
@@ -546,7 +581,9 @@ class PodcastRepository(
         }
 
         val oldDeviceTracks = existingAll.filter {
-            it.feedUrl == DEVICE_PODCAST_FEED_KEY || it.feedUrl == DEVICE_MUSIC_FEED_KEY
+            it.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY ||
+                it.feedUrl == DEVICE_PODCAST_FEED_KEY ||
+                it.feedUrl == DEVICE_MUSIC_FEED_KEY
         }
         for (oldTrack in oldDeviceTracks) {
             if (oldTrack.id !in freshIds) {
@@ -568,14 +605,21 @@ class PodcastRepository(
             dao.upsertEpisodes(entitiesToUpsert)
         }
 
-        val podcastCount = entitiesToUpsert.count { !it.isShortAudio }
+        val audiobookCount = entitiesToUpsert.count { !it.isShortAudio && it.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY }
+        val podcastCount = entitiesToUpsert.count { !it.isShortAudio && it.feedUrl == DEVICE_PODCAST_FEED_KEY }
         val musicCount = entitiesToUpsert.count { it.isShortAudio }
         DeviceScanSummary(
             totalTracks = entitiesToUpsert.size,
+            audiobookCount = audiobookCount,
             podcastCount = podcastCount,
             musicCount = musicCount,
             excludedWhatsAppCount = scanResult.excludedWhatsAppCount,
         )
+    }
+
+    fun getAudiobookTargetFolder(): SystemTargetFolder? {
+        val (uri, name) = behaviorPrefs.getAudiobookTargetFolder()
+        return if (uri.isNotBlank()) SystemTargetFolder(uri, name.ifBlank { "Pasta de Audiolivros" }) else null
     }
 
     fun getPodcastTargetFolder(): SystemTargetFolder? {
@@ -586,6 +630,12 @@ class PodcastRepository(
     fun getMusicTargetFolder(): SystemTargetFolder? {
         val (uri, name) = behaviorPrefs.getMusicTargetFolder()
         return if (uri.isNotBlank()) SystemTargetFolder(uri, name.ifBlank { "Pasta de Músicas" }) else null
+    }
+
+    fun saveAudiobookTargetFolder(treeUri: Uri): SystemTargetFolder {
+        val name = deviceMediaOrganizer.resolveTreeDisplayName(treeUri)
+        behaviorPrefs.setAudiobookTargetFolder(treeUri.toString(), name)
+        return SystemTargetFolder(treeUri.toString(), name)
     }
 
     fun savePodcastTargetFolder(treeUri: Uri): SystemTargetFolder {
@@ -603,10 +653,20 @@ class PodcastRepository(
     fun resolveTreeDisplayName(treeUri: Uri): String =
         deviceMediaOrganizer.resolveTreeDisplayName(treeUri)
 
+    suspend fun reclassifyLocalTrack(
+        episode: EpisodeItem,
+        targetFeedKey: String,
+    ) = withContext(Dispatchers.IO) {
+        if (episode.isShortAudio) return@withContext
+        behaviorPrefs.setManualTrackCategory(episode.id, targetFeedKey)
+        dao.updateEpisodeFeedUrl(episode.id, targetFeedKey)
+    }
+
     suspend fun moveTracksToSystemFolder(
         tracks: List<EpisodeItem>,
         targetTreeUri: Uri,
         targetDisplayName: String,
+        targetFeedUrlOverride: String? = null,
     ): MoveFilesResult = withContext(Dispatchers.IO) {
         val result = deviceMediaOrganizer.moveAudioFilesToSystemFolder(
             tracks = tracks,
@@ -616,10 +676,14 @@ class PodcastRepository(
         val trackMap = tracks.associateBy { it.id }
         for (movedInfo in result.movedTracks) {
             val track = trackMap[movedInfo.episodeId]
-            val targetFeedUrl = if (track?.isShortAudio == true) {
-                DEVICE_MUSIC_FEED_KEY
-            } else {
-                DEVICE_PODCAST_FEED_KEY
+            val targetFeedUrl = when {
+                track?.isShortAudio == true -> DEVICE_MUSIC_FEED_KEY
+                targetFeedUrlOverride != null -> targetFeedUrlOverride
+                track?.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY -> DEVICE_AUDIOBOOK_FEED_KEY
+                else -> DEVICE_PODCAST_FEED_KEY
+            }
+            if (targetFeedUrlOverride == DEVICE_AUDIOBOOK_FEED_KEY || targetFeedUrlOverride == DEVICE_PODCAST_FEED_KEY) {
+                behaviorPrefs.setManualTrackCategory(movedInfo.episodeId, targetFeedUrl)
             }
             dao.updateMovedEpisodeLocation(
                 episodeId = movedInfo.episodeId,
@@ -1089,10 +1153,10 @@ class PodcastRepository(
                             .substringBefore(" • ")
                             .takeIf { !it.startsWith("Arquivo local") && !it.contains("/") }
                             .orEmpty()
-                        val trackMediaKind = if (track.isShortAudio) {
-                            CoverMediaKind.MUSIC
-                        } else {
-                            CoverMediaKind.PODCAST
+                        val trackMediaKind = when {
+                            track.isShortAudio -> CoverMediaKind.MUSIC
+                            track.feedUrl == DEVICE_AUDIOBOOK_FEED_KEY -> CoverMediaKind.AUDIOBOOK
+                            else -> CoverMediaKind.PODCAST
                         }
                         val saved = coverArtManager.findBestCoverAndDownload(
                             title = track.title,
@@ -1216,5 +1280,42 @@ class PodcastRepository(
         } else {
             "https://$trimmed"
         }
+    }
+
+    private fun dedupeLocalTracks(tracks: List<EpisodeItem>): List<EpisodeItem> {
+        if (tracks.size <= 1) return tracks
+        val seen = LinkedHashMap<String, EpisodeItem>(tracks.size)
+        for (track in tracks) {
+            val cleanTitle = stripCopySuffix(track.title).lowercase()
+            val cleanSub = stripCopySuffix(track.podcastTitle).lowercase()
+            val k = "$cleanTitle|$cleanSub|${(track.durationMs + 500) / 1000}"
+            val current = seen[k]
+            if (current == null) {
+                seen[k] = track
+            } else {
+                val currentIsCopy = COPY_MARKER_REGEX.containsMatchIn(current.relativePath) ||
+                    COPY_SUFFIX_REGEX.containsMatchIn(current.title)
+                val trackIsCopy = COPY_MARKER_REGEX.containsMatchIn(track.relativePath) ||
+                    COPY_SUFFIX_REGEX.containsMatchIn(track.title)
+                if (currentIsCopy && !trackIsCopy) {
+                    seen[k] = track
+                }
+            }
+        }
+        return seen.values.toList()
+    }
+
+    private fun stripCopySuffix(value: String): String {
+        val trimmed = value.trim()
+        return if (trimmed.endsWith(')') && trimmed.contains('(')) {
+            trimmed.replace(COPY_SUFFIX_REGEX, "").trim()
+        } else {
+            trimmed
+        }
+    }
+
+    companion object {
+        private val COPY_SUFFIX_REGEX = Regex("""\s*\(\d+\)\s*$""")
+        private val COPY_MARKER_REGEX = Regex("""\(\d+\)""")
     }
 }

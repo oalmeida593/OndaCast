@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +89,7 @@ import com.example.ui.theme.TileQueueStart
 fun HomeDashboardScreen(
     audiobooksState: AudiobooksUiState,
     featuredShows: List<PodcastShow>,
+    audiobooksCount: Int,
     podcastsCount: Int,
     playlistsCount: Int,
     favoritesCount: Int,
@@ -109,10 +111,15 @@ fun HomeDashboardScreen(
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val audiobookFolders = audiobooksState.folders.filter { it.audiobookTrackCount > 0 }
+    val audiobookFolders = remember(audiobooksState.folders) {
+        audiobooksState.folders.filter { it.audiobookTrackCount > 0 }
+    }
     val recentTrack = audiobooksState.mostRecentTrack
-    val topFolder = audiobookFolders.firstOrNull() ?: audiobooksState.folders.firstOrNull()
-    val highlightShow = featuredShows.firstOrNull()
+    val topFolder = remember(audiobookFolders, audiobooksState.folders) {
+        audiobookFolders.firstOrNull() ?: audiobooksState.folders.firstOrNull()
+    }
+    val highlightShow = remember(featuredShows) { featuredShows.firstOrNull() }
+    val previewFolders = remember(audiobooksState.folders) { audiobooksState.folders.take(10) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -240,7 +247,7 @@ fun HomeDashboardScreen(
                 ) {
                     CollectionTileCard(
                         title = stringResource(R.string.collection_audiobooks),
-                        count = audiobookFolders.size,
+                        count = audiobookFolders.size + audiobooksCount,
                         icon = Icons.Rounded.Headphones,
                         gradientColors = listOf(TileAudiobooksStart, TileAudiobooksEnd),
                         onClick = { onOpenLibrarySection(LibraryFilter.AUDIOBOOKS) },
@@ -263,7 +270,7 @@ fun HomeDashboardScreen(
                         count = podcastsCount,
                         icon = Icons.Rounded.Podcasts,
                         gradientColors = listOf(TilePodcastsStart, TilePodcastsEnd),
-                        onClick = onOpenSearch,
+                        onClick = { onOpenLibrarySection(LibraryFilter.PODCASTS) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("collection_tile_podcasts"),
@@ -321,11 +328,9 @@ fun HomeDashboardScreen(
                     ),
                     actionLabel = stringResource(R.string.home_see_all),
                     onAction = {
-                        if (isLocalFeatured) {
-                            onOpenLibrarySection(LibraryFilter.AUDIOBOOKS)
-                        } else {
-                            onOpenSearch()
-                        }
+                        onOpenLibrarySection(
+                            if (isLocalFeatured) LibraryFilter.AUDIOBOOKS else LibraryFilter.PODCASTS
+                        )
                     },
                 )
 
@@ -381,6 +386,7 @@ fun HomeDashboardScreen(
                 onClick = onOpenOrganizer,
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -442,7 +448,11 @@ fun HomeDashboardScreen(
                     )
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(audiobooksState.folders.take(10), key = { "home_folder_${it.treeUri}" }) { folder ->
+                        items(
+                            items = previewFolders,
+                            key = { "home_folder_${it.treeUri}" },
+                            contentType = { "home_folder" },
+                        ) { folder ->
                             CompactSquareCoverCard(
                                 title = folder.title,
                                 subtitle = if (folder.audiobookTrackCount > 0) {
@@ -469,7 +479,11 @@ fun HomeDashboardScreen(
                     )
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(featuredShows, key = { "home_show_${it.feedUrl}" }) { show ->
+                        items(
+                            items = featuredShows,
+                            key = { "home_show_${it.feedUrl}" },
+                            contentType = { "home_show" },
+                        ) { show ->
                             CompactSquareCoverCard(
                                 title = show.title,
                                 subtitle = show.genre,
@@ -538,6 +552,7 @@ private fun FeaturedListenCard(
         onClick = onCardClick,
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -704,7 +719,7 @@ private fun CompactSquareCoverCard(
             contentDescription = title,
             cornerRadius = 16.dp,
             modifier = Modifier.size(114.dp),
-        targetSizePx = 384,
+            targetSizePx = 224,
         )
         Text(
             text = title,

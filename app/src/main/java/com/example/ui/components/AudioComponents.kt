@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.R
 import com.example.player.PlaybackUiState
 import com.example.ui.theme.AppThemeMode
@@ -97,12 +98,10 @@ fun PodcastArtwork(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 14.dp,
-    // Capas nas listas são miniaturas: decodificar no tamanho exibido
-    // (e não na resolução original da capa) deixa a rolagem bem mais leve.
-    targetSizePx: Int = 384,
+    targetSizePx: Int = 256,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(cornerRadius)),
+        modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(cornerRadius),
     ) {
@@ -115,7 +114,7 @@ fun PodcastArtwork(
                     imageVector = Icons.Rounded.Podcasts,
                     contentDescription = contentDescription,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
         } else {
@@ -123,17 +122,14 @@ fun PodcastArtwork(
             val request = remember(url, targetSizePx) {
                 ImageRequest.Builder(context)
                     .data(url)
-                    // Miniatura decodificada no tamanho exibido, com cache
-                    // de memoria/disco do Coil por URL+tamanho.
                     .size(targetSizePx)
+                    .precision(Precision.INEXACT)
+                    .allowHardware(true)
                     .memoryCacheKey("$url@$targetSizePx")
                     .diskCacheKey("$url@$targetSizePx")
                     .crossfade(false)
                     .build()
             }
-            // Sem placeholder de imagem grande: enquanto carrega, fica só
-            // o fundo surfaceVariant do Surface, sem decodificar um JPG
-            // enorme para cada linha da lista.
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,

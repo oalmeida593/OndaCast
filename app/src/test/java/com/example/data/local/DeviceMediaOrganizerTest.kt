@@ -60,4 +60,63 @@ class DeviceMediaOrganizerTest {
             DeviceMediaOrganizer.classifyDuration(durationMs = 45L * 60L * 1000L),
         )
     }
+
+    @Test
+    fun classifiesDeviceTracksIntoAudiobooksPodcastsAndMusic() {
+        assertEquals(
+            AudioDurationCategory.MUSIC_SHORT,
+            DeviceMediaOrganizer.classifyDeviceTrack(
+                durationMs = 4L * 60L * 1000L,
+                displayName = "Faixa 1.mp3",
+                relativePath = "Music/Faixa 1.mp3",
+                title = "Faixa 1",
+                album = "Album",
+                folderLongCount = 1,
+            )
+        )
+        assertEquals(
+            AudioDurationCategory.AUDIOBOOK_LONG,
+            DeviceMediaOrganizer.classifyDeviceTrack(
+                durationMs = 20L * 60L * 1000L,
+                displayName = "Capitulo 01.mp3",
+                relativePath = "Audiobooks/Duna/Capitulo 01.mp3",
+                title = "Capitulo 01",
+                album = "Duna",
+                folderLongCount = 1,
+            )
+        )
+        assertEquals(
+            AudioDurationCategory.AUDIOBOOK_LONG,
+            DeviceMediaOrganizer.classifyDeviceTrack(
+                durationMs = 18L * 60L * 1000L,
+                displayName = "Parte 02.mp3",
+                relativePath = "Books/O Hobbit/Parte 02.mp3",
+                title = "Parte 02",
+                album = "O Hobbit",
+                folderLongCount = 4,
+            )
+        )
+        assertEquals(
+            AudioDurationCategory.AUDIOBOOK_LONG,
+            DeviceMediaOrganizer.classifyDeviceTrack(
+                durationMs = 55L * 60L * 1000L,
+                displayName = "Historia Completa.mp3",
+                relativePath = "Download/Historia Completa.mp3",
+                title = "Historia Completa",
+                album = "Download",
+                folderLongCount = 1,
+            )
+        )
+        assertEquals(
+            AudioDurationCategory.PODCAST_LONG,
+            DeviceMediaOrganizer.classifyDeviceTrack(
+                durationMs = 25L * 60L * 1000L,
+                displayName = "Podcast Tech Ep 42.mp3",
+                relativePath = "Download/Podcast Tech Ep 42.mp3",
+                title = "Episodio 42 - Tecnologia",
+                album = "Download",
+                folderLongCount = 3,
+            )
+        )
+    }
 }

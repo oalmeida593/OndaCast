@@ -148,7 +148,7 @@ fun LazyListScope.playlistsLibraryItems(
             }
         }
     } else {
-        items(playlists, key = { "pl_${it.id}" }) { playlist ->
+        items(playlists, key = { "pl_${it.id}" }, contentType = { "playlist_summary" }) { playlist ->
             PlaylistSummaryCard(
                 playlist = playlist,
                 onOpen = { onOpenPlaylist(playlist) },
@@ -166,10 +166,14 @@ private fun PlaylistSummaryCard(
     onPlay: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val durText = remember(playlist.totalDurationMs) {
+        if (playlist.totalDurationMs > 0L) " • ${formatDurationLabel(playlist.totalDurationMs)}" else ""
+    }
     Card(
         onClick = onOpen,
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -187,7 +191,7 @@ private fun PlaylistSummaryCard(
                 contentDescription = playlist.name,
                 cornerRadius = 14.dp,
                 modifier = Modifier.size(64.dp),
-            targetSizePx = 224,
+                targetSizePx = 192,
             )
 
             Column(
@@ -209,11 +213,6 @@ private fun PlaylistSummaryCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                val durText = if (playlist.totalDurationMs > 0L) {
-                    " • ${formatDurationLabel(playlist.totalDurationMs)}"
-                } else {
-                    ""
                 }
                 Text(
                     text = "${playlist.trackCount} faixas$durText",
@@ -320,7 +319,7 @@ fun LazyListScope.favoritesLibraryItems(
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
-        items(favoriteEpisodes, key = { "fav_ep_${it.id}" }) { episode ->
+        items(favoriteEpisodes, key = { "fav_ep_${it.id}" }, contentType = { "episode" }) { episode ->
             EpisodeRowCard(
                 episode = episode,
                 isCurrent = episode.id == currentPlayingId,
@@ -343,7 +342,7 @@ fun LazyListScope.favoritesLibraryItems(
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
-        items(favoriteFolders, key = { "fav_fold_${it.treeUri}" }) { folder ->
+        items(favoriteFolders, key = { "fav_fold_${it.treeUri}" }, contentType = { "folder" }) { folder ->
             LocalFolderCard(
                 folder = folder,
                 onOpen = { onOpenFolder(folder) },
@@ -360,7 +359,7 @@ fun LazyListScope.favoritesLibraryItems(
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
-        items(favoritePodcasts, key = { "fav_pod_${it.feedUrl}" }) { show ->
+        items(favoritePodcasts, key = { "fav_pod_${it.feedUrl}" }, contentType = { "podcast_show" }) { show ->
             PodcastShowCard(
                 show = show,
                 onClick = { onOpenShow(show) },
@@ -532,7 +531,7 @@ fun PlaylistDetailScreen(
                 }
             }
         } else {
-            items(state.tracks, key = { "pl_track_${it.id}" }) { track ->
+            items(state.tracks, key = { "pl_track_${it.id}" }, contentType = { "episode" }) { track ->
                 EpisodeRowCard(
                     episode = track,
                     isCurrent = track.id == currentPlayingId,
