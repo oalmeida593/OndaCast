@@ -517,16 +517,26 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private var deferredAutomaticWorkJob: Job? = null
     private var featuredCoversJob: Job? = null
     private var featuredCoversResolved = false
+    private var autoSyncWasAutomatic = false
+    private var coverDownloadWasAutomatic = false
 
     private fun scheduleDeferredAutomaticWork() {
         deferredAutomaticWorkJob?.cancel()
         deferredAutomaticWorkJob = viewModelScope.launch {
             delay(AUTO_TASK_IDLE_DELAY_MS)
             if (_autoMonitorEnabled.value) {
-                launchLocalFoldersSync(showNoChangeNotice = false, bypassCooldown = false)
+                launchLocalFoldersSync(
+                    showNoChangeNotice = false,
+                    bypassCooldown = false,
+                    automatic = true,
+                )
             }
             if (_autoCoverDownloadEnabled.value) {
-                launchMissingCoversDownload(showNoChangeNotice = false, bypassCooldown = false)
+                launchMissingCoversDownload(
+                    showNoChangeNotice = false,
+                    bypassCooldown = false,
+                    automatic = true,
+                )
             }
             if (!featuredCoversResolved && featuredCoversJob?.isActive != true) {
                 featuredCoversJob = viewModelScope.launch {
@@ -543,6 +553,17 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onUserInteraction() {
+        // Interrompe apenas tarefas iniciadas automaticamente. Ações manuais
+        // solicitadas pelo usuário continuam normalmente.
+        if (autoSyncWasAutomatic) {
+            autoSyncJob?.cancel()
+            autoSyncWasAutomatic = false
+        }
+        if (coverDownloadWasAutomatic) {
+            coverDownloadJob?.cancel()
+            coverDownloadWasAutomatic = false
+        }
+        featuredCoversJob?.cancel()
         scheduleDeferredAutomaticWork()
     }
 
@@ -1167,11 +1188,13 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private fun launchMissingCoversDownload(
         showNoChangeNotice: Boolean,
         bypassCooldown: Boolean,
+        automatic: Boolean = false,
     ) {
         if (_isDownloadingCovers.value || coverDownloadJob?.isActive == true) return
         val now = System.currentTimeMillis()
         if (!bypassCooldown && now - lastAutoCoverAtMs < AUTO_SYNC_COOLDOWN_MS) return
 
+        coverDownloadWasAutomatic = automatic
         coverDownloadJob = viewModelScope.launch {
             _isDownloadingCovers.value = true
             _coverDownloadProgress.value = null
@@ -1207,6 +1230,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             } finally {
                 _isDownloadingCovers.value = false
                 _coverDownloadProgress.value = null
+                coverDownloadWasAutomatic = false
             }
         }
     }
@@ -1383,11 +1407,13 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private fun launchLocalFoldersSync(
         showNoChangeNotice: Boolean,
         bypassCooldown: Boolean,
+        automatic: Boolean = false,
     ) {
         if (_isScanningFolder.value || autoSyncJob?.isActive == true) return
         val now = System.currentTimeMillis()
         if (!bypassCooldown && now - lastAutoSyncAtMs < AUTO_SYNC_COOLDOWN_MS) return
 
+        autoSyncWasAutomatic = automatic
         autoSyncJob = viewModelScope.launch {
             _isAutoSyncing.value = true
             try {
@@ -1414,6 +1440,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                 }
             } finally {
                 _isAutoSyncing.value = false
+                autoSyncWasAutomatic = false
             }
         }
     }
