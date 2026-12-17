@@ -263,7 +263,7 @@ fun HomeDashboardScreen(
                         count = podcastsCount,
                         icon = Icons.Rounded.Podcasts,
                         gradientColors = listOf(TilePodcastsStart, TilePodcastsEnd),
-                        onClick = { onOpenLibrarySection(LibraryFilter.PODCASTS) },
+                        onClick = onOpenSearch,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("collection_tile_podcasts"),
@@ -321,9 +321,11 @@ fun HomeDashboardScreen(
                     ),
                     actionLabel = stringResource(R.string.home_see_all),
                     onAction = {
-                        onOpenLibrarySection(
-                            if (isLocalFeatured) LibraryFilter.AUDIOBOOKS else LibraryFilter.PODCASTS
-                        )
+                        if (isLocalFeatured) {
+                            onOpenLibrarySection(LibraryFilter.AUDIOBOOKS)
+                        } else {
+                            onOpenSearch()
+                        }
                     },
                 )
 

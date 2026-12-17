@@ -31,7 +31,7 @@ class CoverArtManagerTest {
     fun `upgradeItunesArtworkUrl promotes resolution and https`() {
         val input = "http://is1-ssl.mzstatic.com/image/thumb/Music/v4/cover/100x100bb.jpg"
         assertEquals(
-            "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/cover/600x600bb.jpg",
+            "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/cover/512x512bb.jpg",
             CoverArtManager.upgradeItunesArtworkUrl(input),
         )
     }

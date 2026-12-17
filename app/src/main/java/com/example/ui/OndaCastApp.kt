@@ -664,7 +664,6 @@ private fun MainTabOrDetailContent(
                     autoMonitorEnabled = audiobooksState.autoMonitorEnabled,
                     isAutoSyncingFolders = audiobooksState.isAutoSyncing,
                     onSelectFilter = viewModel::selectLibraryFilter,
-                    onOpenBatchImport = onOpenBatchImport,
                     onOpenOrganizer = viewModel::openOrganizer,
                     onOpenFolder = viewModel::openLocalFolder,
                     onResumeFolder = onResumeFolder,

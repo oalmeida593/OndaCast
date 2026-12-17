@@ -28,7 +28,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -43,19 +42,16 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -115,7 +111,6 @@ fun LibraryScreen(
     autoMonitorEnabled: Boolean,
     isAutoSyncingFolders: Boolean,
     onSelectFilter: (LibraryFilter) -> Unit,
-    onOpenBatchImport: () -> Unit,
     onOpenOrganizer: () -> Unit,
     onOpenFolder: (LocalFolderBook) -> Unit,
     onResumeFolder: (LocalFolderBook) -> Unit,
@@ -158,69 +153,12 @@ fun LibraryScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item(key = "library_header") {
-            Row(
+            Text(
+                text = stringResource(R.string.tab_library),
+                style = MaterialTheme.typography.displayMedium,
+                color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.tab_library),
-                    style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f),
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(
-                        onClick = onOpenOrganizer,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("library_organizer_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.TravelExplore,
-                            contentDescription = stringResource(R.string.organizer_title),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onRescanAllFolders,
-                        enabled = !isAutoSyncingFolders && !isScanningFolders && localFolders.isNotEmpty(),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("library_rescan_button"),
-                    ) {
-                        if (isAutoSyncingFolders) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = stringResource(R.string.rescan_all_folders_button),
-                            )
-                        }
-                    }
-
-                    FilledIconButton(
-                        onClick = onOpenBatchImport,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("library_add_folders_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.add_multiple_folders_button),
-                        )
-                    }
-                }
-            }
+            )
         }
 
         item(key = "library_underlined_tabs") {
