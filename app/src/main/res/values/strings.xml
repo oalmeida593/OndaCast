@@ -26,6 +26,7 @@
     <string name="remove_folder_cd">Remover pasta</string>
     <string name="back_cd">Voltar</string>
     <string name="play_cd">Reproduzir</string>
+    <string name="more_options_cd">Mais opções</string>
     <string name="pause_cd">Pausar</string>
     <string name="rewind_15_cd">Voltar 15 segundos</string>
     <string name="forward_30_cd">Avançar 30 segundos</string>

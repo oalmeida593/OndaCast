@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -46,6 +47,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -72,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.BatchFolderScanProgress
 import com.example.data.model.EpisodeItem
@@ -141,12 +145,12 @@ fun LibraryScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = 12.dp,
+            end = 12.dp,
             top = 16.dp,
             bottom = bottomContentPadding + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item(key = "library_header") {
             Row(
@@ -571,12 +575,12 @@ fun QueueScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = 12.dp,
+            end = 12.dp,
             top = 16.dp,
             bottom = bottomContentPadding + 20.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item(key = "queue_header") {
             Row(
@@ -631,6 +635,7 @@ fun QueueScreen(
                         onPlayOrToggle = { onPlayOrToggle(episode) },
                         onAddToQueue = null,
                         onRemoveFromQueue = { onRemoveFromQueue(episode.id) },
+                        showArtwork = true,
                     )
                 }
             }
@@ -652,6 +657,7 @@ fun QueueScreen(
                         onPlayOrToggle = { onPlayOrToggle(episode) },
                         onAddToQueue = null,
                         onRemoveFromQueue = null,
+                        showArtwork = true,
                     )
                 }
             }
@@ -985,16 +991,6 @@ private fun List<EpisodeItem>.dedupeLocalTracks(): List<EpisodeItem> {
     return seen.values.toList()
 }
 
-/** Descricao que e caminho de arquivo (ex.: Download/pasta/musica.m4a) nunca aparece no card. */
-private fun EpisodeItem.displayDescription(): String {
-    val desc = description.trim()
-    if (desc.isBlank()) return ""
-    if (isLocal) return ""
-    val looksLikePath = desc.contains('/') &&
-        (desc == relativePath || Regex("""\.(mp3|m4a|m4b|aac|ogg|opus|flac|wav)$""", RegexOption.IGNORE_CASE).containsMatchIn(desc))
-    return if (looksLikePath) "" else desc
-}
-
 @Composable
 fun EpisodeRowCard(
     episode: EpisodeItem,
@@ -1008,9 +1004,13 @@ fun EpisodeRowCard(
     onToggleFavorite: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val hasMenuActions = onToggleFavorite != null || onAddToPlaylist != null ||
+        onAddToQueue != null || onRemoveFromQueue != null
+
     Card(
         onClick = onPlayOrToggle,
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.small,
         colors = CardDefaults.cardColors(
             containerColor = if (isCurrent) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
@@ -1033,51 +1033,60 @@ fun EpisodeRowCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showArtwork) {
                     PodcastArtwork(
                         url = episode.effectiveArtworkUrl,
                         contentDescription = episode.title,
-                        cornerRadius = 10.dp,
-                        modifier = Modifier.size(56.dp),
+                        cornerRadius = 6.dp,
+                        modifier = Modifier.size(52.dp),
                     )
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     Text(
                         text = episode.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                        ),
+                        color = if (isCurrent) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val subtitle = listOf(
-                        episode.podcastTitle.trim(),
-                        if (episode.durationMs > 0L) formatDurationLabel(episode.durationMs) else "",
-                    ).filter { it.isNotBlank() }.distinct().joinToString(" • ")
-                    if (subtitle.isNotBlank()) {
+                    val subtitle = episode.podcastTitle.trim()
+                    if (subtitle.isNotBlank() || episode.isCompleted) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                            }
                             if (episode.isCompleted) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
@@ -1088,114 +1097,143 @@ fun EpisodeRowCard(
                             }
                         }
                     }
-                    val description = episode.displayDescription()
-                    if (description.isNotBlank()) {
-                        Text(
-                            text = description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
 
-                FilledIconButton(
-                    onClick = onPlayOrToggle,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (isCurrent) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        contentColor = if (isCurrent) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    ),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("episode_play_${episode.id}"),
-                ) {
+                if (isCurrent) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(if (isPlaying) R.string.pause_cd else R.string.play_cd),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-            }
 
-            if (onToggleFavorite != null || onAddToPlaylist != null ||
-                onAddToQueue != null || onRemoveFromQueue != null
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onToggleFavorite != null) {
+                if (episode.durationMs > 0L) {
+                    Text(
+                        text = formatDurationLabel(episode.durationMs),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.widthIn(min = 40.dp),
+                    )
+                }
+
+                if (hasMenuActions) {
+                    Box {
                         IconButton(
-                            onClick = onToggleFavorite,
+                            onClick = { menuExpanded = true },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .testTag("favorite_episode_${episode.id}"),
+                                .testTag("episode_menu_${episode.id}"),
                         ) {
                             Icon(
-                                imageVector = if (episode.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = stringResource(
-                                    if (episode.isFavorite) R.string.unfavorite_cd else R.string.favorite_cd
-                                ),
-                                tint = if (episode.isFavorite) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                    if (onAddToPlaylist != null) {
-                        IconButton(
-                            onClick = onAddToPlaylist,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("playlist_add_episode_${episode.id}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                                contentDescription = stringResource(R.string.add_to_playlist_cd),
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(R.string.more_options_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                    if (onAddToQueue != null) {
-                        IconButton(
-                            onClick = onAddToQueue,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("queue_episode_${episode.id}"),
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                contentDescription = stringResource(R.string.add_to_queue_cd),
-                                tint = if (episode.queuedOrder != null) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                    if (onRemoveFromQueue != null) {
-                        IconButton(
-                            onClick = onRemoveFromQueue,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("remove_queue_${episode.id}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.remove_from_queue_cd),
-                            )
+                            if (onToggleFavorite != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(
+                                                if (episode.isFavorite) R.string.unfavorite_cd else R.string.favorite_cd
+                                            ),
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (episode.isFavorite) {
+                                                Icons.Rounded.Favorite
+                                            } else {
+                                                Icons.Rounded.FavoriteBorder
+                                            },
+                                            contentDescription = null,
+                                            tint = if (episode.isFavorite) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onToggleFavorite()
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("favorite_episode_${episode.id}"),
+                                )
+                            }
+                            if (onAddToPlaylist != null) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.add_to_playlist_cd)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onAddToPlaylist()
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("playlist_add_episode_${episode.id}"),
+                                )
+                            }
+                            if (onAddToQueue != null) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.add_to_queue_cd)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                            contentDescription = null,
+                                            tint = if (episode.queuedOrder != null) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onAddToQueue()
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("queue_episode_${episode.id}"),
+                                )
+                            }
+                            if (onRemoveFromQueue != null) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.remove_from_queue_cd)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onRemoveFromQueue()
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("remove_queue_${episode.id}"),
+                                )
+                            }
                         }
                     }
                 }
@@ -1208,7 +1246,7 @@ fun EpisodeRowCard(
                     trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp),
+                        .height(3.dp),
                 )
             }
         }
