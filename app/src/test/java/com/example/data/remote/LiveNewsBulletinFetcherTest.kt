@@ -1,8 +1,11 @@
 package com.example.data.remote
 
 import okhttp3.OkHttpClient
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -191,5 +194,261 @@ class LiveNewsBulletinFetcherTest {
         assertTrue(custom.first().isGoogleNews)
         assertTrue(custom.first().url.contains("hl=pt-BR"))
         assertTrue(custom.first().url.contains("ceid=BR%3Apt-419") || custom.first().url.contains("ceid=BR:pt-419"))
+    }
+
+    @Test
+    fun `saved topics appear right next to Araraquara deduplicated and ordered by recency`() {
+        var saved = emptyList<String>()
+        saved = LiveNewsBulletinFetcher.recordSavedTopic(saved, "Matão")
+        saved = LiveNewsBulletinFetcher.recordSavedTopic(saved, "Ribeirão Preto")
+        saved = LiveNewsBulletinFetcher.recordSavedTopic(saved, "matao")
+        saved = LiveNewsBulletinFetcher.recordSavedTopic(saved, "araraquara")
+        saved = LiveNewsBulletinFetcher.recordSavedTopic(saved, "tecnologia")
+
+        assertEquals(listOf("Tecnologia", "matao", "Ribeirão Preto"), saved)
+
+        val suggestions = LiveNewsBulletinFetcher.buildSuggestedTopics(saved)
+        assertEquals(
+            listOf(
+                "Araraquara",
+                "Tecnologia",
+                "matao",
+                "Ribeirão Preto",
+                "São Carlos e região",
+                "Brasil",
+                "Esportes",
+            ),
+            suggestions,
+        )
+
+        val afterRemove = LiveNewsBulletinFetcher.removeSavedTopic(saved, "Matão")
+        assertEquals(listOf("Tecnologia", "Ribeirão Preto"), afterRemove)
+        assertTrue(LiveNewsBulletinFetcher.isBuiltInTopic("araraquara"))
+        assertTrue(LiveNewsBulletinFetcher.isBuiltInTopic("tecnologia"))
+        assertFalse(LiveNewsBulletinFetcher.isBuiltInTopic("Ribeirão Preto"))
+    }
+
+    @Test
+    fun `recordSavedTopic respects maximum saved capacity`() {
+        var saved = emptyList<String>()
+        for (i in 1..15) {
+            saved = LiveNewsBulletinFetcher.recordSavedTopic(saved, "Cidade $i", maxSaved = 5)
+        }
+        assertEquals(listOf("Cidade 15", "Cidade 14", "Cidade 13", "Cidade 12", "Cidade 11"), saved)
+    }
+
+    @Test
+    fun `parseWeatherQuery detects weather topics extracts city and ignores non weather idioms`() {
+        val q1 = LiveNewsBulletinFetcher.parseWeatherQuery("araraquara tempo")
+        assertNotNull(q1)
+        assertEquals("Araraquara", q1!!.locationQuery)
+        assertNull(q1.stateCode)
+        assertFalse(q1.isCountryWide)
+
+        val q2 = LiveNewsBulletinFetcher.parseWeatherQuery("Previsão do tempo em São Carlos - SC")
+        assertNotNull(q2)
+        assertEquals("São Carlos", q2!!.locationQuery)
+        assertEquals("SC", q2.stateCode)
+
+        val q3 = LiveNewsBulletinFetcher.parseWeatherQuery("vai chover no Rio de Janeiro hoje")
+        assertNotNull(q3)
+        assertEquals("Rio de Janeiro", q3!!.locationQuery)
+
+        val q4 = LiveNewsBulletinFetcher.parseWeatherQuery("tempo")
+        assertNotNull(q4)
+        assertEquals("Araraquara", q4!!.locationQuery)
+
+        val q5 = LiveNewsBulletinFetcher.parseWeatherQuery("calor e chuva no Brasil")
+        assertNotNull(q5)
+        assertEquals("Brasil", q5!!.locationQuery)
+        assertTrue(q5.isCountryWide)
+
+        val q6 = LiveNewsBulletinFetcher.parseWeatherQuery("tempo SP")
+        assertNotNull(q6)
+        assertEquals("São Paulo", q6!!.locationQuery)
+        assertEquals("SP", q6.stateCode)
+
+        val q7 = LiveNewsBulletinFetcher.parseWeatherQuery("saiba se vai fazer calor em araraquara hoje")
+        assertNotNull(q7)
+        assertEquals("Araraquara", q7!!.locationQuery)
+        assertNull(q7.stateCode)
+
+        val q8 = LiveNewsBulletinFetcher.parseWeatherQuery("Aracaju SE tempo")
+        assertNotNull(q8)
+        assertEquals("Aracaju", q8!!.locationQuery)
+        assertEquals("SE", q8.stateCode)
+
+        assertNull(LiveNewsBulletinFetcher.parseWeatherQuery("Araraquara"))
+        assertNull(LiveNewsBulletinFetcher.parseWeatherQuery("Araraquara esportes"))
+        assertNull(LiveNewsBulletinFetcher.parseWeatherQuery("notícias em tempo real"))
+        assertNull(LiveNewsBulletinFetcher.parseWeatherQuery("escola tempo integral Araraquara"))
+        assertNull(LiveNewsBulletinFetcher.parseWeatherQuery("Ferroviária segundo tempo"))
+        assertNull(LiveNewsBulletinFetcher.parseWeatherQuery("previsão do dólar"))
+    }
+
+    @Test
+    fun `pickBestWeatherLocation prefers matching state or highest population`() {
+        val geoJson = JSONObject(
+            """
+            {
+              "results": [
+                {"name": "São Carlos", "admin1": "Santa Catarina", "country_code": "BR", "latitude": -27.07, "longitude": -53.00, "population": 10282},
+                {"name": "São Carlos", "admin1": "São Paulo", "country_code": "BR", "latitude": -22.01, "longitude": -47.89, "population": 266427}
+              ]
+            }
+            """.trimIndent(),
+        )
+        val defaultPick = fetcher.pickBestWeatherLocation(geoJson, "São Carlos", preferredAdmin = null)
+        assertEquals("São Paulo", defaultPick?.admin1)
+
+        val scPick = fetcher.pickBestWeatherLocation(geoJson, "São Carlos", preferredAdmin = "Santa Catarina")
+        assertEquals("Santa Catarina", scPick?.admin1)
+    }
+
+    @Test
+    fun `parseWeatherForecastJson and buildWeatherScript go straight to temperature heat and rain`() {
+        val location = WeatherLocation(
+            name = "Araraquara",
+            admin1 = "São Paulo",
+            countryCode = "BR",
+            latitude = -21.7944,
+            longitude = -48.1756,
+        )
+        val json = """
+            {
+              "timezone": "America/Sao_Paulo",
+              "current": {
+                "time": "2026-12-17T19:15",
+                "temperature_2m": 23.0,
+                "apparent_temperature": 27.3,
+                "relative_humidity_2m": 95,
+                "precipitation": 0.0,
+                "weather_code": 3,
+                "wind_speed_10m": 5.2
+              },
+              "hourly": {
+                "time": ["2026-12-17T18:00", "2026-12-17T19:00", "2026-12-17T20:00", "2026-12-17T21:00"],
+                "precipitation_probability": [98, 85, 62, 41]
+              },
+              "daily": {
+                "time": ["2026-12-17", "2026-12-18", "2026-12-19"],
+                "weather_code": [95, 96, 2],
+                "temperature_2m_max": [29.0, 27.9, 31.2],
+                "temperature_2m_min": [20.7, 20.7, 20.0],
+                "precipitation_sum": [12.4, 17.5, 0.2],
+                "precipitation_probability_max": [100, 99, 15]
+              }
+            }
+        """.trimIndent()
+
+        val forecast = fetcher.parseWeatherForecastJson(json, location)
+        // 2026-12-17 19:15:00 -03:00 (22:15:00 UTC)
+        val script = fetcher.buildWeatherScript(
+            forecast = forecast,
+            length = BulletinLength.STANDARD,
+            nowMs = 1_797_545_700_000L,
+            timeZone = TimeZone.getTimeZone("America/Sao_Paulo"),
+        )
+
+        assertEquals("Araraquara", script.topic)
+        assertEquals("Tempo Araraquara • 19:15", script.episodeTitle)
+        assertTrue(script.spokenText.startsWith("Boa noite! Previsão do tempo em Araraquara, atualizada às 19 e 15."))
+        assertTrue(script.spokenText.contains("Agora faz 23 graus, com sensação térmica de 27 graus e céu nublado."))
+        assertTrue(script.spokenText.contains("95 por cento"))
+        assertTrue(script.spokenText.contains("mínima é de 21 graus e a máxima chega a 29 graus"))
+        assertTrue(script.spokenText.contains("chance de chuva chega a 85 por cento"))
+        assertTrue(script.spokenText.contains("12 milímetros"))
+        assertTrue(script.spokenText.contains("Amanhã, sexta-feira"))
+        assertTrue(script.spokenText.contains("No sábado"))
+        assertFalse(script.spokenText.contains("principais notícias"))
+        assertFalse(script.spokenText.contains("°C"))
+        assertTrue(script.descriptionText.contains("Open-Meteo"))
+        assertTrue(script.descriptionText.contains("23°C"))
+    }
+
+    @Test
+    fun `filterWeatherHeadlines rejects unrelated news clickbait and stale items`() {
+        val nowMs = 1_797_534_900_000L
+        val items = listOf(
+            NewsHeadlineItem(
+                title = "Prefeitura não tem previsão para implantação da hora-aula em Araraquara",
+                summary = "Projeto segue sem data definida.",
+                source = "Câmara Municipal de Araraquara",
+                link = "https://example.com/1",
+                publishedEpochMs = nowMs - 3_600_000L,
+            ),
+            NewsHeadlineItem(
+                title = "Ferroviária empata no segundo tempo na Fonte em Araraquara",
+                summary = "",
+                source = "RCIA",
+                link = "https://example.com/2",
+                publishedEpochMs = nowMs - 2_000_000L,
+            ),
+            NewsHeadlineItem(
+                title = "Previsão do tempo em Araraquara hoje: veja como fica o clima nesta quinta-feira",
+                summary = "",
+                source = "Terra",
+                link = "https://example.com/3",
+                publishedEpochMs = nowMs - 1_000_000L,
+            ),
+            NewsHeadlineItem(
+                title = "Defesa Civil emite alerta de chuva forte e ventania para Araraquara",
+                summary = "Acumulado pode ultrapassar 30 mm.",
+                source = "G1",
+                link = "https://example.com/4",
+                publishedEpochMs = nowMs - 5_000_000L,
+            ),
+            NewsHeadlineItem(
+                title = "Alerta de temporal em Araraquara",
+                summary = "",
+                source = "G1",
+                link = "https://example.com/5",
+                publishedEpochMs = nowMs - 96L * 3_600_000L,
+            ),
+        )
+
+        val alerts = fetcher.filterWeatherHeadlines(
+            items = items,
+            locationName = "Araraquara",
+            stateName = "São Paulo",
+            alertsOnly = true,
+            nowMs = nowMs,
+            maxAgeHours = 36L,
+            maxItems = 3,
+        )
+        assertEquals(1, alerts.size)
+        assertTrue(alerts.first().title.contains("Defesa Civil"))
+
+        val fallback = fetcher.filterWeatherHeadlines(
+            items = items,
+            locationName = "Araraquara",
+            alertsOnly = false,
+            nowMs = nowMs,
+            maxAgeHours = 48L,
+            maxItems = 3,
+        )
+        assertEquals(2, fallback.size)
+        assertTrue(fallback.first().title.contains("Defesa Civil"))
+        assertFalse(fallback.any { it.title.contains("hora-aula") || it.title.contains("Ferroviária") })
+    }
+
+    @Test
+    fun `compound local topic does not dump unfiltered general G1 feed and filters headlines`() {
+        val weatherSources = fetcher.buildFeedSources("araraquara tempo", recentOnly = true)
+        assertFalse(weatherSources.any { it.url == LiveNewsBulletinFetcher.G1_SAO_CARLOS_ARARAQUARA_RSS })
+
+        val qualifiedSources = fetcher.buildFeedSources("Araraquara trânsito", recentOnly = true)
+        val g1Source = qualifiedSources.firstOrNull { it.url == LiveNewsBulletinFetcher.G1_SAO_CARLOS_ARARAQUARA_RSS }
+        assertNotNull(g1Source)
+        assertEquals(listOf("transito"), g1Source!!.qualifierKeywords)
+
+        val mixed = listOf(
+            NewsHeadlineItem("Acidente interdita trânsito em avenida de Araraquara", "", "G1", "https://e/1", 1000L),
+            NewsHeadlineItem("Prefeitura abre vagas de estágio em Araraquara", "", "G1", "https://e/2", 5000L),
+            NewsHeadlineItem("Nova feira cultural chega a Araraquara", "", "G1", "https://e/3", 4000L),
+        )
+        val selected = fetcher.selectAndRankHeadlines(mixed, topic = "Araraquara trânsito", maxItems = 5)
+        assertEquals(1, selected.size)
+        assertTrue(selected.first().title.contains("trânsito"))
     }
 }

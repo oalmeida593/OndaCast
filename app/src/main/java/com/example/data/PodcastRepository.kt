@@ -238,16 +238,47 @@ class PodcastRepository(
     fun getLiveNewsTopic(): String =
         behaviorPrefs.getLiveNewsTopic(LiveNewsBulletinFetcher.DEFAULT_TOPIC)
 
+    fun getSavedLiveNewsTopics(): List<String> =
+        behaviorPrefs.getSavedLiveNewsTopics()
+
+    fun recordSavedLiveNewsTopic(rawTopic: String): List<String> {
+        val canonical = LiveNewsBulletinFetcher.canonicalizeTopic(rawTopic)
+        behaviorPrefs.setLiveNewsTopic(canonical)
+        val updated = LiveNewsBulletinFetcher.recordSavedTopic(
+            existing = behaviorPrefs.getSavedLiveNewsTopics(),
+            rawTopic = canonical,
+        )
+        behaviorPrefs.setSavedLiveNewsTopics(updated)
+        return updated
+    }
+
+    fun removeSavedLiveNewsTopic(topic: String): List<String> {
+        val updated = LiveNewsBulletinFetcher.removeSavedTopic(
+            existing = behaviorPrefs.getSavedLiveNewsTopics(),
+            targetTopic = topic,
+        )
+        behaviorPrefs.setSavedLiveNewsTopics(updated)
+        return updated
+    }
+
     suspend fun generateLiveNewsBulletin(
         rawTopic: String,
         length: BulletinLength,
         protectedEpisodeId: String? = null,
         onStageChanged: (String) -> Unit,
     ): EpisodeItem {
-        val topic = LiveNewsBulletinFetcher.normalizeTopic(rawTopic)
-        behaviorPrefs.setLiveNewsTopic(topic)
+        val topic = LiveNewsBulletinFetcher.canonicalizeTopic(rawTopic)
+        recordSavedLiveNewsTopic(topic)
+        val weatherLocation = LiveNewsBulletinFetcher.weatherLocationOrNull(topic)
+        val isWeather = weatherLocation != null
 
-        onStageChanged("Buscando notícias recentes de $topic…")
+        onStageChanged(
+            if (weatherLocation != null) {
+                "Buscando previsão do tempo para $weatherLocation…"
+            } else {
+                "Buscando notícias recentes de $topic…"
+            },
+        )
         val nowMs = System.currentTimeMillis()
         val script = liveNewsFetcher.fetchLatestBulletin(
             rawTopic = topic,
@@ -274,7 +305,11 @@ class PodcastRepository(
         val episode = EpisodeItem(
             id = "live_news_$nowMs",
             feedUrl = LIVE_NEWS_BULLETIN_FEED_KEY,
-            podcastTitle = "OndaCast Notícias · ${script.topic}",
+            podcastTitle = if (isWeather) {
+                "OndaCast Tempo · ${script.topic}"
+            } else {
+                "OndaCast Notícias · ${script.topic}"
+            },
             podcastArtworkUrl = coverUri,
             title = script.episodeTitle,
             description = script.descriptionText,

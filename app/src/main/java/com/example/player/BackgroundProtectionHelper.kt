@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import org.json.JSONArray
 
 class AppBehaviorPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(
@@ -98,6 +99,30 @@ class AppBehaviorPreferences(context: Context) {
         }
     }
 
+    fun getSavedLiveNewsTopics(): List<String> {
+        val raw = prefs.getString(KEY_LIVE_NEWS_SAVED_TOPICS, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val item = array.optString(i).trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun setSavedLiveNewsTopics(topics: List<String>) {
+        val array = JSONArray()
+        topics.forEach { topic ->
+            val cleaned = topic.trim()
+            if (cleaned.isNotEmpty()) array.put(cleaned)
+        }
+        prefs.edit().putString(KEY_LIVE_NEWS_SAVED_TOPICS, array.toString()).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "ondacast_behavior_prefs"
         private const val KEY_AUTO_MONITOR_FOLDERS = "auto_monitor_folders_enabled"
@@ -111,6 +136,7 @@ class AppBehaviorPreferences(context: Context) {
         private const val KEY_MUSIC_TARGET_NAME = "music_target_tree_name"
         private const val KEY_MANUAL_TRACK_CATEGORIES = "manual_track_categories"
         private const val KEY_LIVE_NEWS_TOPIC = "live_news_bulletin_topic"
+        private const val KEY_LIVE_NEWS_SAVED_TOPICS = "live_news_bulletin_saved_topics"
     }
 }
 

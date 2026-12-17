@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -265,6 +266,7 @@ fun LiveNewsBulletinDialog(
     currentPlayingId: String?,
     isPlaying: Boolean,
     onTopicChange: (String) -> Unit,
+    onRemoveSavedTopic: (String) -> Unit,
     onSelectLength: (BulletinLength) -> Unit,
     onConfirmGenerate: () -> Unit,
     onCancelGeneration: () -> Unit,
@@ -363,9 +365,21 @@ fun LiveNewsBulletinDialog(
                         .testTag("live_news_topic_input"),
                 )
 
+                val suggestedTopics = remember(state.savedTopics) {
+                    LiveNewsBulletinFetcher.buildSuggestedTopics(state.savedTopics)
+                }
+                val savedTopicKeys = remember(state.savedTopics) {
+                    state.savedTopics.map(LiveNewsBulletinFetcher::topicKey).toSet()
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(LiveNewsBulletinFetcher.SUGGESTED_TOPICS, key = { it }) { suggestion ->
-                        val selected = state.topicInput.trim().equals(suggestion, ignoreCase = true)
+                    items(
+                        items = suggestedTopics,
+                        key = { LiveNewsBulletinFetcher.topicKey(it) },
+                    ) { suggestion ->
+                        val suggestionKey = LiveNewsBulletinFetcher.topicKey(suggestion)
+                        val selected = LiveNewsBulletinFetcher.topicKey(state.topicInput) == suggestionKey
+                        val isRemovable = suggestionKey in savedTopicKeys &&
+                            !LiveNewsBulletinFetcher.isBuiltInTopic(suggestion)
                         FilterChip(
                             selected = selected,
                             enabled = !state.isGenerating,
@@ -380,9 +394,36 @@ fun LiveNewsBulletinDialog(
                                     maxLines = 1,
                                 )
                             },
+                            trailingIcon = if (isRemovable) {
+                                {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                enabled = !state.isGenerating,
+                                                onClick = { onRemoveSavedTopic(suggestion) },
+                                            )
+                                            .testTag("live_news_remove_topic_$suggestion"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(
+                                                R.string.live_news_remove_topic_cd,
+                                                suggestion,
+                                            ),
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                             shape = CircleShape,
                             modifier = Modifier.testTag("live_news_topic_chip_$suggestion"),

@@ -518,6 +518,7 @@ fun OndaCastApp(
             currentPlayingId = playbackOverview.currentEpisode?.id,
             isPlaying = playbackOverview.isPlaying,
             onTopicChange = viewModel::updateLiveNewsTopicInput,
+            onRemoveSavedTopic = viewModel::removeSavedLiveNewsTopic,
             onSelectLength = viewModel::selectLiveNewsLength,
             onConfirmGenerate = {
                 onRequestNotificationPermission()

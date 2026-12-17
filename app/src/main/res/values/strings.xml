@@ -211,14 +211,15 @@
     <string name="live_news_dialog_subtitle">Boletim de notícias estilo podcast</string>
     <string name="live_news_dialog_prompt">Quer que o OndaCast busque as manchetes mais recentes e gere um episódio em áudio na hora?</string>
     <string name="live_news_topic_label">Cidade ou assunto</string>
-    <string name="live_news_topic_placeholder">Ex.: Araraquara</string>
+    <string name="live_news_topic_placeholder">Ex.: Araraquara ou Araraquara tempo</string>
     <string name="live_news_length_label">Tamanho da edição</string>
     <string name="live_news_length_chip">%1$s (%2$d)</string>
-    <string name="live_news_source_note">Busca ao vivo via RSS (G1 e Google Notícias) e narra com a voz do aparelho. Grátis, sem servidor.</string>
+    <string name="live_news_source_note">Busca ao vivo via RSS (G1 e Google Notícias), previsão do tempo via Open-Meteo e narração com a voz do aparelho. Grátis, sem servidor.</string>
     <string name="live_news_generate_button">Gerar e ouvir</string>
     <string name="live_news_not_now_button">Agora não</string>
     <string name="live_news_recent_section">Últimos boletins gerados</string>
     <string name="live_news_show_summary">Ver manchetes do último</string>
     <string name="live_news_hide_summary">Ocultar manchetes</string>
     <string name="live_news_delete_cd">Excluir boletim</string>
+    <string name="live_news_remove_topic_cd">Remover assunto %1$s</string>
 </resources>

@@ -207,6 +207,7 @@ data class LyricsUiState(
 @Immutable
 data class LiveNewsBulletinUiState(
     val savedTopic: String = LiveNewsBulletinFetcher.DEFAULT_TOPIC,
+    val savedTopics: List<String> = emptyList(),
     val topicInput: String = LiveNewsBulletinFetcher.DEFAULT_TOPIC,
     val selectedLength: BulletinLength = BulletinLength.STANDARD,
     val isDialogOpen: Boolean = false,
@@ -287,7 +288,11 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
     private val _liveNewsInternal = MutableStateFlow(
         repository.getLiveNewsTopic().let { saved ->
-            LiveNewsBulletinUiState(savedTopic = saved, topicInput = saved)
+            LiveNewsBulletinUiState(
+                savedTopic = saved,
+                savedTopics = repository.getSavedLiveNewsTopics(),
+                topicInput = saved,
+            )
         },
     )
     val liveNewsState: StateFlow<LiveNewsBulletinUiState> = combine(
@@ -1962,6 +1967,14 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun removeSavedLiveNewsTopic(topic: String) {
+        if (_liveNewsInternal.value.isGenerating) return
+        val updated = repository.removeSavedLiveNewsTopic(topic)
+        _liveNewsInternal.update { current ->
+            current.copy(savedTopics = updated)
+        }
+    }
+
     fun onLiveNewsCardActionClick() {
         val latest = liveNewsState.value.latestBulletin
         val playback = playbackController.playbackState.value
@@ -1975,13 +1988,15 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     fun generateAndPlayLiveNewsBulletin() {
         val snapshot = _liveNewsInternal.value
         if (snapshot.isGenerating) return
-        val normalizedTopic = LiveNewsBulletinFetcher.normalizeTopic(snapshot.topicInput)
+        val normalizedTopic = LiveNewsBulletinFetcher.canonicalizeTopic(snapshot.topicInput)
+        val updatedSavedTopics = repository.recordSavedLiveNewsTopic(normalizedTopic)
         val length = snapshot.selectedLength
         val protectedId = playbackController.playbackState.value.currentEpisode?.id
 
         _liveNewsInternal.update {
             it.copy(
                 savedTopic = normalizedTopic,
+                savedTopics = updatedSavedTopics,
                 topicInput = normalizedTopic,
                 isGenerating = true,
                 stageMessage = "Preparando boletim de $normalizedTopic…",
