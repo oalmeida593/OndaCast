@@ -76,8 +76,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.player.PlaybackUiState
 import com.example.ui.theme.AppThemeMode
@@ -95,6 +96,9 @@ fun PodcastArtwork(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 14.dp,
+    // Capas nas listas são miniaturas: decodificar no tamanho exibido
+    // (e não na resolução original da capa) deixa a rolagem bem mais leve.
+    targetSizePx: Int = 768,
 ) {
     Surface(
         modifier = modifier.clip(RoundedCornerShape(cornerRadius)),
@@ -114,12 +118,21 @@ fun PodcastArtwork(
                 )
             }
         } else {
+            val context = LocalContext.current
+            val request = remember(url, targetSizePx) {
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .size(targetSizePx)
+                    .crossfade(false)
+                    .build()
+            }
+            // Sem placeholder de imagem grande: enquanto carrega, fica só
+            // o fundo surfaceVariant do Surface, sem decodificar um JPG
+            // enorme para cada linha da lista.
             AsyncImage(
-                model = url,
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                placeholder = painterResource(id = R.drawable.img_podcast_studio_1797188983461),
-                error = painterResource(id = R.drawable.img_podcast_studio_1797188983461),
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -220,6 +233,7 @@ fun MiniPlayerBar(
                     contentDescription = episode.title,
                     cornerRadius = 12.dp,
                     modifier = Modifier.size(46.dp),
+                    targetSizePx = 192,
                 )
 
                 Column(

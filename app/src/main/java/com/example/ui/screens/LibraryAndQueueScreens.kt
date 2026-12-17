@@ -137,6 +137,9 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    // Deduplica uma vez por lista nova, e não a cada recomposição/rolagem.
+    val dedupedShortTracks = remember(shortTracks) { shortTracks.dedupeLocalTracks() }
+    val dedupedLongTracks = remember(localLongTracks) { localLongTracks.dedupeLocalTracks() }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -301,7 +304,7 @@ fun LibraryScreen(
                             onRescanAllFolders = onRescanAllFolders,
                         )
                     }
-                    items(audiobookFolders, key = { "lib_folder_${it.treeUri}" }) { folder ->
+                    items(audiobookFolders, key = { "lib_folder_${it.treeUri}" }, contentType = { "folder" }) { folder ->
                         LocalFolderCard(
                             folder = folder,
                             onOpen = { onOpenFolder(folder) },
@@ -347,7 +350,7 @@ fun LibraryScreen(
                         )
                     }
                 } else {
-                    items(shortTracks.dedupeLocalTracks(), key = { "lib_short_${it.id}" }) { track ->
+                    items(dedupedShortTracks, contentType = { "episode" }, key = { "lib_short_${it.id}" }) { track ->
                         EpisodeRowCard(
                             episode = track,
                             isCurrent = track.id == currentPlayingId,
@@ -390,7 +393,7 @@ fun LibraryScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "${stringResource(R.string.local_podcasts_section)} (${localLongTracks.dedupeLocalTracks().size})",
+                                    text = "${stringResource(R.string.local_podcasts_section)} (${dedupedLongTracks.size})",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.weight(1f),
@@ -404,7 +407,7 @@ fun LibraryScreen(
                                 }
                             }
                         }
-                        items(localLongTracks.dedupeLocalTracks(), key = { "lib_long_${it.id}" }) { track ->
+                        items(dedupedLongTracks, contentType = { "episode" }, key = { "lib_long_${it.id}" }) { track ->
                             EpisodeRowCard(
                                 episode = track,
                                 isCurrent = track.id == currentPlayingId,
@@ -427,7 +430,7 @@ fun LibraryScreen(
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                         }
-                        items(subscribedShows, key = { it.feedUrl }) { show ->
+                        items(subscribedShows, key = { it.feedUrl }, contentType = { "show" }) { show ->
                             PodcastShowCard(
                                 show = show,
                                 onClick = { onOpenShow(show) },
@@ -492,7 +495,7 @@ fun LibraryScreen(
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                         }
-                        items(queuedEpisodes, key = { "lib_q_${it.id}" }) { episode ->
+                        items(queuedEpisodes, key = { "lib_q_${it.id}" }, contentType = { "episode" }) { episode ->
                             EpisodeRowCard(
                                 episode = episode,
                                 isCurrent = episode.id == currentPlayingId,
@@ -515,7 +518,7 @@ fun LibraryScreen(
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                         }
-                        items(inProgressEpisodes, key = { "lib_p_${it.id}" }) { episode ->
+                        items(inProgressEpisodes, key = { "lib_p_${it.id}" }, contentType = { "episode" }) { episode ->
                             EpisodeRowCard(
                                 episode = episode,
                                 isCurrent = episode.id == currentPlayingId,
@@ -614,7 +617,7 @@ fun QueueScreen(
                     )
                 }
 
-                items(queuedEpisodes, key = { "q_${it.id}" }) { episode ->
+                items(queuedEpisodes, key = { "q_${it.id}" }, contentType = { "episode" }) { episode ->
                     EpisodeRowCard(
                         episode = episode,
                         isCurrent = episode.id == currentPlayingId,
@@ -636,7 +639,7 @@ fun QueueScreen(
                     )
                 }
 
-                items(inProgressEpisodes, key = { "p_${it.id}" }) { episode ->
+                items(inProgressEpisodes, key = { "p_${it.id}" }, contentType = { "episode" }) { episode ->
                     EpisodeRowCard(
                         episode = episode,
                         isCurrent = episode.id == currentPlayingId,
@@ -936,7 +939,7 @@ fun PodcastDetailScreen(
             }
         }
 
-        items(state.episodes, key = { it.id }) { episode ->
+        items(state.episodes, key = { it.id }, contentType = { "episode" }) { episode ->
             EpisodeRowCard(
                 episode = episode,
                 isCurrent = episode.id == currentPlayingId,
@@ -956,9 +959,12 @@ fun PodcastDetailScreen(
  * Remove duplicatas da biblioteca local (ex.: o mesmo arquivo baixado de novo
  * como "Musica (1).m4a"). Mantem a copia sem o sufixo " (n)" quando existe.
  */
+private val COPY_SUFFIX_REGEX = Regex("""\s*\(\d+\)\s*$""")
+private val COPY_MARKER_REGEX = Regex("""\(\d+\)""")
+
 private fun List<EpisodeItem>.dedupeLocalTracks(): List<EpisodeItem> {
     fun normalize(value: String): String =
-        value.replace(Regex("""\s*\(\d+\)\s*$"""), "")
+        value.replace(COPY_SUFFIX_REGEX, "")
             .trim().lowercase()
     fun key(track: EpisodeItem): String =
         "${normalize(track.title)}|${normalize(track.podcastTitle)}|${(track.durationMs + 500) / 1000}"
@@ -969,10 +975,10 @@ private fun List<EpisodeItem>.dedupeLocalTracks(): List<EpisodeItem> {
         if (current == null) {
             seen[k] = track
         } else {
-            val currentIsCopy = Regex("""\(\d+\)""").containsMatchIn(current.relativePath) ||
-                Regex("""\(\d+\)\s*$""").containsMatchIn(current.title)
-            val trackIsCopy = Regex("""\(\d+\)""").containsMatchIn(track.relativePath) ||
-                Regex("""\(\d+\)\s*$""").containsMatchIn(track.title)
+            val currentIsCopy = COPY_MARKER_REGEX.containsMatchIn(current.relativePath) ||
+                COPY_SUFFIX_REGEX.containsMatchIn(current.title)
+            val trackIsCopy = COPY_MARKER_REGEX.containsMatchIn(track.relativePath) ||
+                COPY_SUFFIX_REGEX.containsMatchIn(track.title)
             if (currentIsCopy && !trackIsCopy) seen[k] = track
         }
     }
@@ -1006,6 +1012,8 @@ fun EpisodeRowCard(
                 MaterialTheme.colorScheme.surface
             },
         ),
+        // Sem sombra: desenhar elevação em cada linha pesa na rolagem.
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(
             width = if (isCurrent) 1.5.dp else 1.dp,
             color = if (isCurrent) {
@@ -1035,6 +1043,7 @@ fun EpisodeRowCard(
                         contentDescription = episode.title,
                         cornerRadius = 6.dp,
                         modifier = Modifier.size(52.dp),
+                        targetSizePx = 192,
                     )
                 }
 
