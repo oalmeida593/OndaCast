@@ -20,8 +20,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -43,6 +47,32 @@ data class PlaybackUiState(
     val errorMessage: String? = null,
 )
 
+data class PlaybackOverviewState(
+    val currentEpisode: EpisodeItem? = null,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
+    val sleepTimerMinutes: Int? = null,
+    val bluetoothAutoResumeEnabled: Boolean = true,
+    val keepBackgroundSessionEnabled: Boolean = true,
+    val isBatteryOptimizationIgnored: Boolean = false,
+    val errorMessage: String? = null,
+) {
+    companion object {
+        fun from(state: PlaybackUiState) = PlaybackOverviewState(
+            currentEpisode = state.currentEpisode,
+            isPlaying = state.isPlaying,
+            isBuffering = state.isBuffering,
+            playbackSpeed = state.playbackSpeed,
+            sleepTimerMinutes = state.sleepTimerMinutes,
+            bluetoothAutoResumeEnabled = state.bluetoothAutoResumeEnabled,
+            keepBackgroundSessionEnabled = state.keepBackgroundSessionEnabled,
+            isBatteryOptimizationIgnored = state.isBatteryOptimizationIgnored,
+            errorMessage = state.errorMessage,
+        )
+    }
+}
+
 class PlaybackController(
     private val context: Context,
     private val repository: PodcastRepository,
@@ -58,6 +88,17 @@ class PlaybackController(
         )
     )
     val playbackState: StateFlow<PlaybackUiState> = _playbackState.asStateFlow()
+
+    // Estado de baixa frequência para a interface principal. O ticker de posição
+    // continua alimentando o player, mas não invalida a Biblioteca a cada 500 ms.
+    val playbackOverviewState: StateFlow<PlaybackOverviewState> = _playbackState
+        .map(PlaybackOverviewState::from)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = PlaybackOverviewState.from(_playbackState.value),
+        )
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
