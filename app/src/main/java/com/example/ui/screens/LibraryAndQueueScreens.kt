@@ -1227,7 +1227,7 @@ fun EpisodeRowCard(
                 }
             }
 
-            if (episode.positionMs > 2000L && !episode.isCompleted && episode.durationMs > 0L) {
+            if (episode.savesPlaybackPosition && episode.positionMs > 2000L && !episode.isCompleted && episode.durationMs > 0L) {
                 LinearProgressIndicator(
                     progress = { episode.progressFraction },
                     color = MaterialTheme.colorScheme.primary,

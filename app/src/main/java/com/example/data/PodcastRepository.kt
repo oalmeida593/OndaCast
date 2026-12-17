@@ -926,11 +926,14 @@ class PodcastRepository(
         completed: Boolean,
     ) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        // Audio menor que 10 min nao salva posicao (apaga tambem posicao antiga).
+        val effectiveDurationMs = if (durationMs > 0L) durationMs else episode.durationMs
+        val effectivePositionMs = if (effectiveDurationMs in 1L until 600_000L) 0L else positionMs
         val existing = dao.getEpisodeById(episode.id)
         if (existing == null) {
             dao.upsertEpisode(
                 episode.copy(
-                    positionMs = positionMs,
+                    positionMs = effectivePositionMs,
                     durationMs = if (durationMs > 0L) durationMs else episode.durationMs,
                     isCompleted = completed,
                     lastPlayedAt = now,
@@ -939,7 +942,7 @@ class PodcastRepository(
         } else {
             dao.updatePlaybackProgress(
                 episodeId = episode.id,
-                positionMs = positionMs,
+                positionMs = effectivePositionMs,
                 durationMs = durationMs,
                 completed = completed,
                 lastPlayedAt = now,

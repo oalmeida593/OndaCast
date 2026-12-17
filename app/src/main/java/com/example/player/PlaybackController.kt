@@ -198,7 +198,7 @@ class PlaybackController(
             .build()
 
         // Resume directly from saved position automatically (1s threshold)
-        val resumePosition = if (!episode.isCompleted && episode.positionMs > 1000L) {
+        val resumePosition = if (episode.savesPlaybackPosition && !episode.isCompleted && episode.positionMs > 1000L) {
             episode.positionMs
         } else {
             0L
@@ -408,7 +408,7 @@ class PlaybackController(
                     it.copy(
                         currentEpisode = lastPlayed,
                         isPlaying = false,
-                        positionMs = if (lastPlayed.isCompleted) 0L else lastPlayed.positionMs,
+                        positionMs = if (lastPlayed.isCompleted || !lastPlayed.savesPlaybackPosition) 0L else lastPlayed.positionMs,
                         durationMs = lastPlayed.durationMs,
                     )
                 }

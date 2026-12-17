@@ -139,7 +139,8 @@ fun EpisodeEntity.toDomain(): EpisodeItem = EpisodeItem(
     pubDate = pubDate,
     publishedEpochMs = publishedEpochMs,
     durationMs = durationMs,
-    positionMs = positionMs,
+    // Audio < 10 min: posicao salva antiga e ignorada (sempre comeca do inicio).
+    positionMs = if (durationMs in 1L until 600_000L) 0L else positionMs,
     isCompleted = isCompleted,
     queuedOrder = queuedOrder,
     lastPlayedAt = lastPlayedAt,
@@ -162,7 +163,7 @@ fun EpisodeItem.toEntity(): EpisodeEntity = EpisodeEntity(
     pubDate = pubDate,
     publishedEpochMs = publishedEpochMs,
     durationMs = durationMs,
-    positionMs = positionMs,
+    positionMs = if (savesPlaybackPosition) positionMs else 0L,
     isCompleted = isCompleted,
     queuedOrder = queuedOrder,
     lastPlayedAt = lastPlayedAt,
@@ -245,7 +246,7 @@ interface PodcastDao {
     @Query("SELECT * FROM episodes WHERE id = :episodeId LIMIT 1")
     suspend fun getEpisodeById(episodeId: String): EpisodeEntity?
 
-    @Query("SELECT * FROM episodes WHERE positionMs > 3000 AND isCompleted = 0 ORDER BY lastPlayedAt DESC LIMIT 15")
+    @Query("SELECT * FROM episodes WHERE positionMs > 3000 AND isCompleted = 0 AND durationMs >= 600000 ORDER BY lastPlayedAt DESC LIMIT 15")
     fun observeInProgressEpisodes(): Flow<List<EpisodeEntity>>
 
     @Query("SELECT * FROM episodes WHERE queuedOrder IS NOT NULL ORDER BY queuedOrder ASC")

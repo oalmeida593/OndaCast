@@ -236,7 +236,7 @@ class PodcastPlaybackService : MediaSessionService() {
 
             if (nextItem != null) {
                 val mediaItem = buildMediaItem(nextItem)
-                val startPos = if (!nextItem.isCompleted && nextItem.positionMs > 1000L) {
+                val startPos = if (nextItem.savesPlaybackPosition && !nextItem.isCompleted && nextItem.positionMs > 1000L) {
                     nextItem.positionMs
                 } else {
                     0L

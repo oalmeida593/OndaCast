@@ -40,8 +40,12 @@ data class EpisodeItem(
     val effectiveArtworkUrl: String
         get() = artworkUrl.ifBlank { podcastArtworkUrl }
 
+    // Audio menor que 10 min nao salva nem retoma posicao: sempre comeca do inicio.
+    val savesPlaybackPosition: Boolean
+        get() = durationMs !in 1L until SHORT_AUDIO_THRESHOLD_MS
+
     val progressFraction: Float
-        get() = if (durationMs > 0L) {
+        get() = if (savesPlaybackPosition && durationMs > 0L) {
             (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
