@@ -375,9 +375,9 @@ class PodcastRepository(
                         imported = dbMutex.withLock {
                             saveScannedLocalBook(scanned).folder
                         }
-                        if (imported != null && behaviorPrefs.isAutoCoverDownloadEnabled()) {
-                            ensureFolderCoverIfMissing(imported!!)
-                            imported = dao.getLocalFolder(imported!!.treeUri)?.toDomain() ?: imported
+                        if (behaviorPrefs.isAutoCoverDownloadEnabled()) {
+                            ensureFolderCoverIfMissing(imported)
+                            imported = dao.getLocalFolder(imported.treeUri)?.toDomain() ?: imported
                         }
                     } catch (e: Exception) {
                         errorMsg = e.message ?: "Falha ao ler pasta"

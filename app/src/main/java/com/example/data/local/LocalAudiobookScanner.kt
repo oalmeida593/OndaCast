@@ -222,7 +222,7 @@ class LocalAudiobookScanner(
             var trackCoverUri = ""
             var trackArtist = ""
             var trackAlbum = ""
-            if (canReuseCached && cached != null) {
+            if (canReuseCached) {
                 resolvedTitle = cached.title
                 durationMs = cached.durationMs
                 trackCoverUri = cached.artworkUrl

@@ -101,7 +101,7 @@ class PodcastPlaybackService : MediaSessionService() {
                 val isPlayingNow = player?.isPlaying == true
                 bluetoothResumeTracker.onBluetoothAudioDisconnected(isCurrentlyPlaying = isPlayingNow)
                 if (isPlayingNow) {
-                    player?.pause()
+                    player.pause()
                 }
             }
         }

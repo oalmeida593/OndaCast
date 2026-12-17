@@ -24,11 +24,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -746,7 +746,7 @@ private fun MainTabOrDetailContent(
 private fun TabIcon(tab: PodcastTab, selected: Boolean) {
     val vector = when (tab) {
         PodcastTab.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
-        PodcastTab.LIBRARY -> if (selected) Icons.Rounded.MenuBook else Icons.Outlined.MenuBook
+        PodcastTab.LIBRARY -> if (selected) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Outlined.MenuBook
         PodcastTab.DISCOVER -> if (selected) Icons.Rounded.Search else Icons.Outlined.Search
         PodcastTab.SETTINGS -> if (selected) Icons.Rounded.Settings else Icons.Outlined.Settings
     }

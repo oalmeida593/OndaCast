@@ -273,7 +273,7 @@ class RssFeedParser(
 
     private fun formatShortDate(epochMs: Long, fallbackRaw: String): String {
         if (epochMs <= 0L) return fallbackRaw.take(16)
-        return SimpleDateFormat("dd MMM yyyy", Locale("pt", "BR")).format(epochMs)
+        return SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("pt-BR")).format(epochMs)
     }
 
     private fun sha256Short(input: String): String {

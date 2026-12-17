@@ -31,7 +31,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -162,7 +162,7 @@ fun AudiobooksScreen(
                         onClick = { onSelectFilter(LocalAudioFilter.AUDIOBOOKS) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.MenuBook,
+                                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -288,7 +288,7 @@ fun AudiobooksScreen(
             }
         }
 
-        if (showResumeCard && state.mostRecentTrack != null) {
+        if (showResumeCard) {
             item(key = "resume_hero_card") {
                 ResumeAudiobookHeroCard(
                     track = state.mostRecentTrack,
@@ -319,7 +319,7 @@ fun AudiobooksScreen(
                         ) {
                             Box(modifier = Modifier.padding(18.dp)) {
                                 Icon(
-                                    imageVector = Icons.Rounded.MenuBook,
+                                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(44.dp),

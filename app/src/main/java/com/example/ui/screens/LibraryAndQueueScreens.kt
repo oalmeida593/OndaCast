@@ -25,16 +25,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.MoreVert
@@ -43,16 +44,19 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -137,6 +141,10 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    // Deduplica uma vez por lista nova, e não a cada recomposição/rolagem.
+    val dedupedShortTracks = remember(shortTracks) { shortTracks.dedupeLocalTracks() }
+    val dedupedAudiobookTracks = remember(localAudiobookTracks) { localAudiobookTracks.dedupeLocalTracks() }
+    val dedupedPodcastTracks = remember(localPodcastTracks) { localPodcastTracks.dedupeLocalTracks() }
     val audiobookFolders = remember(localFolders) {
         localFolders.filter { it.audiobookTrackCount > 0 }
     }
@@ -154,32 +162,86 @@ fun LibraryScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item(key = "library_header") {
-            Text(
-                text = stringResource(R.string.tab_library),
-                style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.tab_library),
+                    style = MaterialTheme.typography.displayMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = onOpenOrganizer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("library_organizer_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.TravelExplore,
+                            contentDescription = stringResource(R.string.organizer_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onRescanAllFolders,
+                        enabled = !isAutoSyncingFolders && !isScanningFolders && localFolders.isNotEmpty(),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("library_rescan_button"),
+                    ) {
+                        if (isAutoSyncingFolders) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.rescan_all_folders_button),
+                            )
+                        }
+                    }
+
+                    FilledIconButton(
+                        onClick = onOpenOrganizer,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("library_add_folders_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.add_multiple_folders_button),
+                        )
+                    }
+                }
+            }
         }
 
         item(key = "library_underlined_tabs") {
             Column(modifier = Modifier.fillMaxWidth()) {
-                val tabs = remember {
-                    listOf(
-                        LibraryFilter.AUDIOBOOKS to R.string.library_tab_audiobooks,
-                        LibraryFilter.MUSIC to R.string.library_tab_music,
-                        LibraryFilter.PODCASTS to R.string.library_tab_podcasts,
-                        LibraryFilter.PLAYLISTS to R.string.library_tab_playlists,
-                        LibraryFilter.FAVORITES to R.string.library_tab_favorites,
-                        LibraryFilter.QUEUE to R.string.library_tab_queue,
-                    )
-                }
+                val tabs = listOf(
+                    LibraryFilter.AUDIOBOOKS to stringResource(R.string.library_tab_audiobooks),
+                    LibraryFilter.PODCASTS to stringResource(R.string.library_tab_podcasts),
+                    LibraryFilter.MUSIC to stringResource(R.string.library_tab_music),
+                    LibraryFilter.PLAYLISTS to stringResource(R.string.library_tab_playlists),
+                    LibraryFilter.FAVORITES to stringResource(R.string.library_tab_favorites),
+                    LibraryFilter.QUEUE to stringResource(R.string.library_tab_queue),
+                )
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(tabs, key = { it.first.name }, contentType = { "lib_tab" }) { (filter, labelRes) ->
-                        val label = stringResource(labelRes)
+                    items(tabs, key = { it.first.name }) { (filter, label) ->
                         val selected = libraryFilter == filter
                         Column(
                             modifier = Modifier
@@ -260,15 +322,15 @@ fun LibraryScreen(
                     }
                 }
 
-                if (localAudiobookTracks.isNotEmpty()) {
-                    item(key = "library_local_audiobooks_header") {
+                if (dedupedAudiobookTracks.isNotEmpty()) {
+                    item(key = "library_long_audiobooks_header") {
                         Text(
-                            text = stringResource(R.string.local_audiobooks_section, localAudiobookTracks.size),
+                            text = stringResource(R.string.local_audiobooks_section, dedupedAudiobookTracks.size),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                     }
-                    items(localAudiobookTracks, contentType = { "episode" }, key = { "lib_audiobook_${it.id}" }) { track ->
+                    items(dedupedAudiobookTracks, contentType = { "episode" }, key = { "lib_long_book_${it.id}" }) { track ->
                         EpisodeRowCard(
                             episode = track,
                             isCurrent = track.id == currentPlayingId,
@@ -279,13 +341,12 @@ fun LibraryScreen(
                             showArtwork = true,
                             onToggleFavorite = { onToggleEpisodeFavorite(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },
-                            onMoveCategoryLabel = stringResource(R.string.move_to_podcasts_cd),
-                            onMoveCategory = { onMoveTrackToPodcasts(track) },
+                            onMoveToPodcasts = { onMoveTrackToPodcasts(track) },
                         )
                     }
                 }
 
-                if (audiobookFolders.isEmpty() && localAudiobookTracks.isEmpty() && !isScanningFolders) {
+                if (audiobookFolders.isEmpty() && dedupedAudiobookTracks.isEmpty() && !isScanningFolders) {
                     item(key = "library_folders_empty") {
                         EmptyStateCard(
                             icon = {
@@ -300,6 +361,68 @@ fun LibraryScreen(
                             body = stringResource(R.string.audiobooks_empty_body),
                             actionLabel = stringResource(R.string.scan_device_button),
                             onAction = onOpenOrganizer,
+                        )
+                    }
+                }
+            }
+
+            LibraryFilter.PODCASTS -> {
+                if (subscribedShows.isNotEmpty()) {
+                    item(key = "library_subscribed_podcasts_header") {
+                        Text(
+                            text = stringResource(R.string.subscribed_podcasts_section),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    items(subscribedShows, contentType = { "show" }, key = { "lib_show_${it.feedUrl}" }) { show ->
+                        PodcastShowCard(
+                            show = show,
+                            onClick = { onOpenShow(show) },
+                            onToggleSubscribe = { onToggleSubscribe(show) },
+                        )
+                    }
+                }
+
+                if (dedupedPodcastTracks.isNotEmpty()) {
+                    item(key = "library_local_podcasts_header") {
+                        Text(
+                            text = stringResource(R.string.local_podcasts_section, dedupedPodcastTracks.size),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    items(dedupedPodcastTracks, contentType = { "episode" }, key = { "lib_podcast_${it.id}" }) { track ->
+                        EpisodeRowCard(
+                            episode = track,
+                            isCurrent = track.id == currentPlayingId,
+                            isPlaying = isPlaying && track.id == currentPlayingId,
+                            onPlayOrToggle = { onPlayOrToggleEpisode(track) },
+                            onAddToQueue = null,
+                            onRemoveFromQueue = null,
+                            showArtwork = true,
+                            onToggleFavorite = { onToggleEpisodeFavorite(track) },
+                            onAddToPlaylist = { onAddToPlaylist(track) },
+                            onMoveToAudiobooks = { onMoveTrackToAudiobooks(track) },
+                        )
+                    }
+                }
+
+                if (subscribedShows.isEmpty() && dedupedPodcastTracks.isEmpty()) {
+                    item(key = "library_podcasts_empty") {
+                        EmptyStateCard(
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Podcasts,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(44.dp),
+                                )
+                            },
+                            title = stringResource(R.string.podcasts_empty_title),
+                            body = stringResource(R.string.podcasts_empty_body),
+                            actionLabel = stringResource(R.string.tab_discover),
+                            onAction = onGoDiscover,
                         )
                     }
                 }
@@ -324,7 +447,7 @@ fun LibraryScreen(
                         )
                     }
                 } else {
-                    items(shortTracks, contentType = { "episode" }, key = { "lib_short_${it.id}" }) { track ->
+                    items(dedupedShortTracks, contentType = { "episode" }, key = { "lib_short_${it.id}" }) { track ->
                         EpisodeRowCard(
                             episode = track,
                             isCurrent = track.id == currentPlayingId,
@@ -336,68 +459,6 @@ fun LibraryScreen(
                             onToggleFavorite = { onToggleEpisodeFavorite(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },
                         )
-                    }
-                }
-            }
-
-            LibraryFilter.PODCASTS -> {
-                if (subscribedShows.isEmpty() && localPodcastTracks.isEmpty() && !isScanningFolders) {
-                    item(key = "library_podcasts_empty") {
-                        EmptyStateCard(
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Podcasts,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(44.dp),
-                                )
-                            },
-                            title = stringResource(R.string.podcasts_empty_title),
-                            body = stringResource(R.string.podcasts_empty_body),
-                            actionLabel = stringResource(R.string.scan_device_button),
-                            onAction = onOpenOrganizer,
-                        )
-                    }
-                } else {
-                    if (subscribedShows.isNotEmpty()) {
-                        item(key = "library_subscribed_podcasts_header") {
-                            Text(
-                                text = stringResource(R.string.subscribed_podcasts_section),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        items(subscribedShows, key = { "lib_show_${it.feedUrl}" }, contentType = { "podcast_show" }) { show ->
-                            PodcastShowCard(
-                                show = show,
-                                onClick = { onOpenShow(show) },
-                                onToggleSubscribe = { onToggleSubscribe(show) },
-                            )
-                        }
-                    }
-                    if (localPodcastTracks.isNotEmpty()) {
-                        item(key = "library_local_podcasts_header") {
-                            Text(
-                                text = stringResource(R.string.local_podcasts_section, localPodcastTracks.size),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        items(localPodcastTracks, contentType = { "episode" }, key = { "lib_pod_track_${it.id}" }) { track ->
-                            EpisodeRowCard(
-                                episode = track,
-                                isCurrent = track.id == currentPlayingId,
-                                isPlaying = isPlaying && track.id == currentPlayingId,
-                                onPlayOrToggle = { onPlayOrToggleEpisode(track) },
-                                onAddToQueue = null,
-                                onRemoveFromQueue = null,
-                                showArtwork = true,
-                                onToggleFavorite = { onToggleEpisodeFavorite(track) },
-                                onAddToPlaylist = { onAddToPlaylist(track) },
-                                onMoveCategoryLabel = stringResource(R.string.move_to_audiobooks_cd),
-                                onMoveCategory = { onMoveTrackToAudiobooks(track) },
-                            )
-                        }
                     }
                 }
             }
@@ -725,7 +786,6 @@ fun PodcastDetailScreen(
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
             ) {
                 Column(
@@ -917,6 +977,36 @@ fun PodcastDetailScreen(
 }
 
 
+/**
+ * Remove duplicatas da biblioteca local (ex.: o mesmo arquivo baixado de novo
+ * como "Musica (1).m4a"). Mantem a copia sem o sufixo " (n)" quando existe.
+ */
+private val COPY_SUFFIX_REGEX = Regex("""\s*\(\d+\)\s*$""")
+private val COPY_MARKER_REGEX = Regex("""\(\d+\)""")
+
+private fun List<EpisodeItem>.dedupeLocalTracks(): List<EpisodeItem> {
+    fun normalize(value: String): String =
+        value.replace(COPY_SUFFIX_REGEX, "")
+            .trim().lowercase()
+    fun key(track: EpisodeItem): String =
+        "${normalize(track.title)}|${normalize(track.podcastTitle)}|${(track.durationMs + 500) / 1000}"
+    val seen = LinkedHashMap<String, EpisodeItem>()
+    for (track in this) {
+        val k = key(track)
+        val current = seen[k]
+        if (current == null) {
+            seen[k] = track
+        } else {
+            val currentIsCopy = COPY_MARKER_REGEX.containsMatchIn(current.relativePath) ||
+                COPY_SUFFIX_REGEX.containsMatchIn(current.title)
+            val trackIsCopy = COPY_MARKER_REGEX.containsMatchIn(track.relativePath) ||
+                COPY_SUFFIX_REGEX.containsMatchIn(track.title)
+            if (currentIsCopy && !trackIsCopy) seen[k] = track
+        }
+    }
+    return seen.values.toList()
+}
+
 @Composable
 fun EpisodeRowCard(
     episode: EpisodeItem,
@@ -929,16 +1019,13 @@ fun EpisodeRowCard(
     showArtwork: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
-    onMoveCategoryLabel: String? = null,
-    onMoveCategory: (() -> Unit)? = null,
+    onMoveToAudiobooks: (() -> Unit)? = null,
+    onMoveToPodcasts: (() -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val formattedDuration = remember(episode.durationMs) {
-        if (episode.durationMs > 0L) formatDurationLabel(episode.durationMs) else null
-    }
     val hasMenuActions = onToggleFavorite != null || onAddToPlaylist != null ||
         onAddToQueue != null || onRemoveFromQueue != null ||
-        (onMoveCategoryLabel != null && onMoveCategory != null)
+        onMoveToAudiobooks != null || onMoveToPodcasts != null
 
     Card(
         onClick = onPlayOrToggle,
@@ -981,7 +1068,7 @@ fun EpisodeRowCard(
                         contentDescription = episode.title,
                         cornerRadius = 6.dp,
                         modifier = Modifier.size(52.dp),
-                        targetSizePx = 144,
+                        targetSizePx = 192,
                     )
                 }
 
@@ -1043,9 +1130,9 @@ fun EpisodeRowCard(
                     )
                 }
 
-                if (formattedDuration != null) {
+                if (episode.durationMs > 0L) {
                     Text(
-                        text = formattedDuration,
+                        text = formatDurationLabel(episode.durationMs),
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
@@ -1071,11 +1158,10 @@ fun EpisodeRowCard(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (menuExpanded) {
-                            DropdownMenu(
-                                expanded = true,
-                                onDismissRequest = { menuExpanded = false },
-                            ) {
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
                             if (onToggleFavorite != null) {
                                 DropdownMenuItem(
                                     text = {
@@ -1170,26 +1256,38 @@ fun EpisodeRowCard(
                                         .testTag("remove_queue_${episode.id}"),
                                 )
                             }
-                            if (onMoveCategoryLabel != null && onMoveCategory != null) {
+                            if (onMoveToAudiobooks != null) {
                                 DropdownMenuItem(
-                                    text = { Text(text = onMoveCategoryLabel) },
+                                    text = { Text(text = stringResource(R.string.move_to_audiobooks_cd)) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                            imageVector = Icons.Rounded.Headphones,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     },
                                     onClick = {
                                         menuExpanded = false
-                                        onMoveCategory()
+                                        onMoveToAudiobooks()
                                     },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("move_category_${episode.id}"),
                                 )
                             }
-                        }
+                            if (onMoveToPodcasts != null) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.move_to_podcasts_cd)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Podcasts,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onMoveToPodcasts()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
