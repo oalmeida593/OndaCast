@@ -15,17 +15,21 @@ import com.example.data.local.toEntity
 import com.example.data.model.DEVICE_AUDIOBOOK_FEED_KEY
 import com.example.data.model.DEVICE_MUSIC_FEED_KEY
 import com.example.data.model.DEVICE_PODCAST_FEED_KEY
+import com.example.data.model.LIVE_NEWS_BULLETIN_FEED_KEY
 import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
 import com.example.data.model.PlaylistItem
 import com.example.data.model.PodcastShow
 import com.example.data.model.SystemTargetFolder
+import com.example.data.remote.BulletinLength
 import com.example.data.remote.CoverArtCandidate
 import com.example.data.remote.CoverArtManager
 import com.example.data.remote.CoverMediaKind
 import com.example.data.remote.ItunesSearchApi
+import com.example.data.remote.LiveNewsBulletinFetcher
 import com.example.data.remote.RssFeedParser
 import com.example.player.AppBehaviorPreferences
+import com.example.player.LocalNewsSpeechSynthesizer
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +47,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class BatchFolderScanProgress(
@@ -111,6 +118,8 @@ class PodcastRepository(
     private val localScanner = LocalAudiobookScanner(appContext)
     private val deviceMediaOrganizer = DeviceMediaOrganizer(appContext)
     private val coverArtManager = CoverArtManager(appContext, okHttpClient, moshi)
+    private val liveNewsFetcher = LiveNewsBulletinFetcher(okHttpClient)
+    private val liveNewsSynthesizer = LocalNewsSpeechSynthesizer(appContext)
 
     val featuredShows: List<PodcastShow> = listOf(
         PodcastShow(
@@ -217,6 +226,125 @@ class PodcastRepository(
 
     fun observePlaylists(): Flow<List<PlaylistItem>> =
         dao.observePlaylists().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+
+    fun observeLiveNewsBulletins(): Flow<List<EpisodeItem>> =
+        dao.observeEpisodesForFeed(LIVE_NEWS_BULLETIN_FEED_KEY)
+            .map { list ->
+                list.map { it.toDomain() }
+                    .filter { isBulletinAudioAvailable(it.audioUrl) }
+            }
+            .flowOn(Dispatchers.IO)
+
+    fun getLiveNewsTopic(): String =
+        behaviorPrefs.getLiveNewsTopic(LiveNewsBulletinFetcher.DEFAULT_TOPIC)
+
+    suspend fun generateLiveNewsBulletin(
+        rawTopic: String,
+        length: BulletinLength,
+        protectedEpisodeId: String? = null,
+        onStageChanged: (String) -> Unit,
+    ): EpisodeItem {
+        val topic = LiveNewsBulletinFetcher.normalizeTopic(rawTopic)
+        behaviorPrefs.setLiveNewsTopic(topic)
+
+        onStageChanged("Buscando notícias recentes de $topic…")
+        val nowMs = System.currentTimeMillis()
+        val script = liveNewsFetcher.fetchLatestBulletin(
+            rawTopic = topic,
+            length = length,
+            nowMs = nowMs,
+        )
+
+        onStageChanged("Gravando o áudio em português…")
+        val audio = liveNewsSynthesizer.synthesizeToWav(
+            text = script.spokenText,
+            outputFileName = "boletim_$nowMs.wav",
+            onChunkProgress = { completed, total ->
+                if (total > 1) {
+                    val part = (completed + 1).coerceAtMost(total)
+                    onStageChanged("Gravando áudio em português (parte $part de $total)…")
+                }
+            },
+        )
+
+        val coverUri = withContext(Dispatchers.IO) {
+            liveNewsSynthesizer.ensureCoverFileUri()
+        }
+        val pubDate = SimpleDateFormat("dd MMM · HH:mm", Locale.forLanguageTag("pt-BR")).format(nowMs)
+        val episode = EpisodeItem(
+            id = "live_news_$nowMs",
+            feedUrl = LIVE_NEWS_BULLETIN_FEED_KEY,
+            podcastTitle = "OndaCast Notícias · ${script.topic}",
+            podcastArtworkUrl = coverUri,
+            title = script.episodeTitle,
+            description = script.descriptionText,
+            audioUrl = audio.audioUri,
+            artworkUrl = coverUri,
+            pubDate = pubDate,
+            publishedEpochMs = nowMs,
+            durationMs = audio.durationMs,
+            positionMs = 0L,
+            isCompleted = false,
+            queuedOrder = null,
+            lastPlayedAt = nowMs,
+            isLocal = false,
+            trackNumber = 0,
+            isShortAudio = false,
+            isFavorite = false,
+        )
+
+        withContext(Dispatchers.IO) {
+            dao.upsertEpisode(episode.toEntity())
+            pruneOldLiveNewsBulletins(
+                maxStored = MAX_STORED_NEWS_BULLETINS,
+                protectedEpisodeIds = setOfNotNull(episode.id, protectedEpisodeId),
+            )
+        }
+        return episode
+    }
+
+    suspend fun deleteLiveNewsBulletin(episode: EpisodeItem) = withContext(Dispatchers.IO) {
+        if (!episode.isLiveNewsBulletin) return@withContext
+        deleteBulletinFileSafely(episode.audioUrl)
+        dao.deleteEpisodeById(episode.id)
+    }
+
+    private suspend fun pruneOldLiveNewsBulletins(
+        maxStored: Int,
+        protectedEpisodeIds: Set<String>,
+    ) {
+        val all = dao.getEpisodesForFeed(LIVE_NEWS_BULLETIN_FEED_KEY)
+            .sortedByDescending { it.publishedEpochMs }
+        var keptUnpinned = 0
+        for (entity in all) {
+            if (entity.isFavorite) continue
+            keptUnpinned++
+            if (keptUnpinned > maxStored && entity.id !in protectedEpisodeIds) {
+                deleteBulletinFileSafely(entity.audioUrl)
+                dao.deleteEpisodeById(entity.id)
+            }
+        }
+    }
+
+    private fun isBulletinAudioAvailable(audioUrl: String): Boolean {
+        if (!audioUrl.startsWith("file://")) return false
+        val path = Uri.parse(audioUrl).path ?: return false
+        val file = File(path)
+        return file.exists() && file.length() > 44L
+    }
+
+    private fun deleteBulletinFileSafely(audioUrl: String) {
+        try {
+            if (!audioUrl.startsWith("file://")) return
+            val path = Uri.parse(audioUrl).path ?: return
+            val target = File(path).canonicalFile
+            val root = liveNewsSynthesizer.bulletinsDir.canonicalFile
+            if (target.parentFile == root && target.name != LocalNewsSpeechSynthesizer.COVER_FILE_NAME) {
+                target.delete()
+            }
+        } catch (_: Exception) {
+        }
+    }
 
     fun observePlaylistTracks(playlistId: String): Flow<List<EpisodeItem>> =
         dao.observeTracksForPlaylist(playlistId).map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
@@ -1325,6 +1453,7 @@ class PodcastRepository(
         Companion.dedupeLocalTracks(tracks)
 
     companion object {
+        private const val MAX_STORED_NEWS_BULLETINS = 5
         private val PAREN_COPY_SUFFIX_REGEX = Regex("""(?:\s*\(\d+\))+\s*$""")
         private val COPY_SUFFIX_REGEX = Regex("""(?:(?:\s*\(\d+\)|_\d+))+\s*$""")
         private val UNDERSCORE_COPY_SUFFIX_REGEX = Regex("""_\d+\s*$""")

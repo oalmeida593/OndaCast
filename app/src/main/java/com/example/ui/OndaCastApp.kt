@@ -63,6 +63,7 @@ import com.example.data.model.PodcastShow
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.BatchFolderImportDialog
 import com.example.ui.components.CoverPickerDialog
+import com.example.ui.components.LiveNewsBulletinDialog
 import com.example.ui.components.LyricsSheet
 import com.example.ui.components.MiniPlayerBar
 import com.example.ui.components.NowPlayingSheet
@@ -111,6 +112,7 @@ fun OndaCastApp(
     val favoritePodcasts by viewModel.favoritePodcasts.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val organizerState by viewModel.organizerState.collectAsStateWithLifecycle()
+    val liveNewsState by viewModel.liveNewsState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -183,6 +185,13 @@ fun OndaCastApp(
         }
     }
     val openBatchImport: () -> Unit = remember(viewModel) { viewModel::openBatchFolderImport }
+    val openLiveNewsDialog: () -> Unit = remember(viewModel) { viewModel::openLiveNewsDialog }
+    val liveNewsActionWithPermission: () -> Unit = remember(viewModel, onRequestNotificationPermission) {
+        {
+            onRequestNotificationPermission()
+            viewModel.onLiveNewsCardActionClick()
+        }
+    }
 
     val hasMiniPlayer = playbackOverview.currentEpisode != null
 
@@ -290,9 +299,12 @@ fun OndaCastApp(
                                         favoritePodcasts = favoritePodcasts,
                                         favoriteFolders = favoriteFolders,
                                         organizerState = organizerState,
+                                        liveNewsState = liveNewsState,
                                         bottomContentPadding = if (hasMiniPlayer) 88.dp else 12.dp,
                                         viewModel = viewModel,
                                         onOpenBatchImport = openBatchImport,
+                                        onOpenLiveNewsDialog = openLiveNewsDialog,
+                                        onLiveNewsActionClick = liveNewsActionWithPermission,
                                         onPlayOrToggle = playEpisodeWithPermission,
                                         onResumeFolder = resumeFolderWithPermission,
                                         onResumeMostRecentLocal = resumeMostRecentWithPermission,
@@ -390,9 +402,12 @@ fun OndaCastApp(
                             favoritePodcasts = favoritePodcasts,
                             favoriteFolders = favoriteFolders,
                             organizerState = organizerState,
+                            liveNewsState = liveNewsState,
                             bottomContentPadding = 8.dp,
                             viewModel = viewModel,
                             onOpenBatchImport = openBatchImport,
+                            onOpenLiveNewsDialog = openLiveNewsDialog,
+                            onLiveNewsActionClick = liveNewsActionWithPermission,
                             onPlayOrToggle = playEpisodeWithPermission,
                             onResumeFolder = resumeFolderWithPermission,
                             onResumeMostRecentLocal = resumeMostRecentWithPermission,
@@ -442,7 +457,7 @@ fun OndaCastApp(
                 isFavorite = isCurrentFav,
                 onToggleFavorite = currentEp?.let { ep -> { viewModel.toggleEpisodeFavorite(ep) } },
                 onAddToPlaylist = currentEp?.let { ep -> { viewModel.openAddToPlaylistDialog(ep) } },
-                onOpenLyrics = viewModel::openLyrics,
+                onOpenLyrics = if (currentEp?.isLiveNewsBulletin == true) null else viewModel::openLyrics,
             )
         }
 
@@ -497,6 +512,25 @@ fun OndaCastApp(
             },
             onDismiss = viewModel::dismissAddToPlaylistDialog,
         )
+
+        LiveNewsBulletinDialog(
+            state = liveNewsState,
+            currentPlayingId = playbackOverview.currentEpisode?.id,
+            isPlaying = playbackOverview.isPlaying,
+            onTopicChange = viewModel::updateLiveNewsTopicInput,
+            onSelectLength = viewModel::selectLiveNewsLength,
+            onConfirmGenerate = {
+                onRequestNotificationPermission()
+                viewModel.generateAndPlayLiveNewsBulletin()
+            },
+            onCancelGeneration = viewModel::cancelLiveNewsGeneration,
+            onPlayBulletin = { episode ->
+                onRequestNotificationPermission()
+                viewModel.playLiveNewsBulletin(episode)
+            },
+            onDeleteBulletin = viewModel::deleteLiveNewsBulletin,
+            onDismiss = viewModel::dismissLiveNewsDialog,
+        )
     }
 }
 
@@ -528,9 +562,12 @@ private fun MainTabOrDetailContent(
     favoritePodcasts: List<PodcastShow>,
     favoriteFolders: List<LocalFolderBook>,
     organizerState: MediaOrganizerUiState,
+    liveNewsState: LiveNewsBulletinUiState,
     bottomContentPadding: androidx.compose.ui.unit.Dp,
     viewModel: PodcastViewModel,
     onOpenBatchImport: () -> Unit,
+    onOpenLiveNewsDialog: () -> Unit,
+    onLiveNewsActionClick: () -> Unit,
     onPlayOrToggle: (EpisodeItem) -> Unit,
     onResumeFolder: (LocalFolderBook) -> Unit,
     onResumeMostRecentLocal: () -> Unit,
@@ -630,6 +667,7 @@ private fun MainTabOrDetailContent(
                 PodcastTab.HOME -> HomeDashboardScreen(
                     audiobooksState = audiobooksState,
                     featuredShows = discoverState.featuredShows,
+                    liveNewsState = liveNewsState,
                     audiobooksCount = localAudiobookTracks.size,
                     podcastsCount = localPodcastTracks.size + subscribedShows.size,
                     playlistsCount = playlists.size,
@@ -643,6 +681,8 @@ private fun MainTabOrDetailContent(
                     onOpenLibrarySection = viewModel::openLibrarySection,
                     onResumeMostRecent = onResumeMostRecentLocal,
                     onPlayHighlight = onPlayHighlight,
+                    onOpenLiveNewsDialog = onOpenLiveNewsDialog,
+                    onLiveNewsActionClick = onLiveNewsActionClick,
                     onOpenFolder = viewModel::openLocalFolder,
                     onResumeFolder = onResumeFolder,
                     onOpenShow = viewModel::openShow,
@@ -698,7 +738,10 @@ private fun MainTabOrDetailContent(
 
                 PodcastTab.DISCOVER -> DiscoverScreen(
                     state = discoverState,
+                    liveNewsState = liveNewsState,
                     localFolders = audiobooksState.folders,
+                    currentPlayingId = currentPlayingId,
+                    isPlaying = isPlaying,
                     onSearchQueryChange = viewModel::onSearchQueryChange,
                     onSubmitSearch = viewModel::submitSearch,
                     onSelectGenre = viewModel::selectGenre,
@@ -707,6 +750,8 @@ private fun MainTabOrDetailContent(
                     onResumeLocalFolder = onResumeFolder,
                     onToggleSubscribe = viewModel::toggleSubscription,
                     onPlayHighlight = onPlayHighlight,
+                    onOpenLiveNewsDialog = onOpenLiveNewsDialog,
+                    onLiveNewsActionClick = onLiveNewsActionClick,
                     onOpenAddRss = viewModel::openAddRssDialog,
                     onDismissAddRss = viewModel::dismissAddRssDialog,
                     onConfirmAddRss = viewModel::addRssFeed,

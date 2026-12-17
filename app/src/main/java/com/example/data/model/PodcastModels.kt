@@ -7,6 +7,7 @@ const val AUDIOBOOK_LONG_DURATION_MS: Long = 45L * 60L * 1000L
 const val DEVICE_AUDIOBOOK_FEED_KEY: String = "device://scanned_audiobooks"
 const val DEVICE_PODCAST_FEED_KEY: String = "device://scanned_podcasts"
 const val DEVICE_MUSIC_FEED_KEY: String = "device://scanned_music"
+const val LIVE_NEWS_BULLETIN_FEED_KEY: String = "ondacast://live_news_bulletins"
 
 @Immutable
 data class PodcastShow(
@@ -46,12 +47,16 @@ data class EpisodeItem(
     val effectiveArtworkUrl: String
         get() = artworkUrl.ifBlank { podcastArtworkUrl }
 
+    val isLiveNewsBulletin: Boolean
+        get() = feedUrl == LIVE_NEWS_BULLETIN_FEED_KEY
+
     val isAudiobookTrack: Boolean
         get() = !isShortAudio && (
             feedUrl == DEVICE_AUDIOBOOK_FEED_KEY ||
                 (!feedUrl.startsWith("http", ignoreCase = true) &&
                     feedUrl != DEVICE_PODCAST_FEED_KEY &&
-                    feedUrl != DEVICE_MUSIC_FEED_KEY)
+                    feedUrl != DEVICE_MUSIC_FEED_KEY &&
+                    feedUrl != LIVE_NEWS_BULLETIN_FEED_KEY)
             )
 
     // Audio menor que 10 min nao salva nem retoma posicao: sempre comeca do inicio.

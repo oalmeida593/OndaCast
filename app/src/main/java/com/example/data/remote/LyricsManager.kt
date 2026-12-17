@@ -220,7 +220,7 @@ class LyricsManager(context: Context) {
         /** Musica de verdade: pasta de musicas ou audio curto. Podcast e
          * audiolivro (longos, outra origem) nao buscam letra sozinhos. */
         fun looksLikeMusic(episode: EpisodeItem): Boolean =
-            episode.feedUrl == DEVICE_MUSIC_FEED_KEY || episode.isShortAudio
+            !episode.isLiveNewsBulletin && (episode.feedUrl == DEVICE_MUSIC_FEED_KEY || episode.isShortAudio)
 
         private val genericFolders = setOf(
             "ytdlp-android", "quick share", "download", "downloads",

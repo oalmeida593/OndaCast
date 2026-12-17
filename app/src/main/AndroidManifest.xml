@@ -13,6 +13,13 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- Necessário no Android 11+ (targetSdk 30+) para consultar e inicializar o TextToSpeech -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".OndaCastApplication"
         android:allowBackup="true"

@@ -67,7 +67,9 @@ import com.example.data.model.LocalFolderBook
 import com.example.data.model.PodcastShow
 import com.example.ui.AudiobooksUiState
 import com.example.ui.LibraryFilter
+import com.example.ui.LiveNewsBulletinUiState
 import com.example.ui.components.BatchScanProgressBanner
+import com.example.ui.components.LiveNewsPodcastCard
 import com.example.ui.components.PodcastArtwork
 import com.example.ui.components.formatDurationLabel
 import com.example.ui.theme.TileAudiobooksEnd
@@ -88,6 +90,7 @@ import com.example.ui.theme.TileQueueStart
 fun HomeDashboardScreen(
     audiobooksState: AudiobooksUiState,
     featuredShows: List<PodcastShow>,
+    liveNewsState: LiveNewsBulletinUiState,
     audiobooksCount: Int,
     podcastsCount: Int,
     playlistsCount: Int,
@@ -101,6 +104,8 @@ fun HomeDashboardScreen(
     onOpenLibrarySection: (LibraryFilter) -> Unit,
     onResumeMostRecent: () -> Unit,
     onPlayHighlight: () -> Unit,
+    onOpenLiveNewsDialog: () -> Unit,
+    onLiveNewsActionClick: () -> Unit,
     onOpenFolder: (LocalFolderBook) -> Unit,
     onResumeFolder: (LocalFolderBook) -> Unit,
     onOpenShow: (PodcastShow) -> Unit,
@@ -116,6 +121,7 @@ fun HomeDashboardScreen(
     val topFolder = remember(audiobookFolders, audiobooksState.folders) {
         audiobookFolders.firstOrNull() ?: audiobooksState.folders.firstOrNull()
     }
+    val isLocalFeatured = recentTrack != null || topFolder != null
     val highlightShow = remember(featuredShows) { featuredShows.firstOrNull() }
     val previewFolders = remember(audiobooksState.folders) { audiobooksState.folders.take(10) }
 
@@ -315,7 +321,6 @@ fun HomeDashboardScreen(
 
         item(key = "home_featured_section") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val isLocalFeatured = recentTrack != null || topFolder != null
                 SectionHeaderRow(
                     title = stringResource(
                         when {
@@ -376,6 +381,17 @@ fun HomeDashboardScreen(
                         )
                     }
                 }
+
+                if (!isLocalFeatured) {
+                    LiveNewsPodcastCard(
+                        state = liveNewsState,
+                        currentPlayingId = currentPlayingId,
+                        isPlaying = isPlaying,
+                        onOpenDialog = onOpenLiveNewsDialog,
+                        onActionClick = onLiveNewsActionClick,
+                        cardTestTag = "home_featured_live_news_card",
+                    )
+                }
             }
         }
 
@@ -410,7 +426,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        if (featuredShows.isNotEmpty()) {
+        if (featuredShows.isNotEmpty() || isLocalFeatured) {
             item(key = "home_podcasts_carousel") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeaderRow(
@@ -419,18 +435,31 @@ fun HomeDashboardScreen(
                         onAction = onOpenSearch,
                     )
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(
-                            items = featuredShows,
-                            key = { "home_show_${it.feedUrl}" },
-                            contentType = { "home_show" },
-                        ) { show ->
-                            CompactSquareCoverCard(
-                                title = show.title,
-                                subtitle = show.genre,
-                                artworkUrl = show.artworkUrl,
-                                onClick = { onOpenShow(show) },
-                            )
+                    if (isLocalFeatured) {
+                        LiveNewsPodcastCard(
+                            state = liveNewsState,
+                            currentPlayingId = currentPlayingId,
+                            isPlaying = isPlaying,
+                            onOpenDialog = onOpenLiveNewsDialog,
+                            onActionClick = onLiveNewsActionClick,
+                            cardTestTag = "home_live_news_card",
+                        )
+                    }
+
+                    if (featuredShows.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(
+                                items = featuredShows,
+                                key = { "home_show_${it.feedUrl}" },
+                                contentType = { "home_show" },
+                            ) { show ->
+                                CompactSquareCoverCard(
+                                    title = show.title,
+                                    subtitle = show.genre,
+                                    artworkUrl = show.artworkUrl,
+                                    onClick = { onOpenShow(show) },
+                                )
+                            }
                         }
                     }
                 }

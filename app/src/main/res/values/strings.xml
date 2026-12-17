@@ -199,4 +199,26 @@
     <string name="podcasts_empty_title">Nenhum podcast por aqui</string>
     <string name="podcasts_empty_body">Escaneie os áudios do aparelho ou explore podcasts e feeds RSS para ouvir aqui.</string>
     <string name="scan_device_button">Escanear celular</string>
+    <string name="live_news_cover_cd">Capa do boletim de notícias em áudio do OndaCast</string>
+    <string name="live_news_live_chip">AO VIVO</string>
+    <string name="live_news_badge">Notícias · Na hora</string>
+    <string name="live_news_card_title">Boletim %1$s</string>
+    <string name="live_news_card_subtitle_idle">Toque para gerar o áudio na hora</string>
+    <string name="live_news_card_subtitle_ready">Último: %1$s · Gerar novo</string>
+    <string name="live_news_card_subtitle_playing">Tocando agora · %1$s</string>
+    <string name="live_news_card_action_cd">Gerar ou ouvir boletim de notícias</string>
+    <string name="live_news_dialog_title">Gerar áudio agora?</string>
+    <string name="live_news_dialog_subtitle">Boletim de notícias estilo podcast</string>
+    <string name="live_news_dialog_prompt">Quer que o OndaCast busque as manchetes mais recentes e gere um episódio em áudio na hora?</string>
+    <string name="live_news_topic_label">Cidade ou assunto</string>
+    <string name="live_news_topic_placeholder">Ex.: Araraquara</string>
+    <string name="live_news_length_label">Tamanho da edição</string>
+    <string name="live_news_length_chip">%1$s (%2$d)</string>
+    <string name="live_news_source_note">Busca ao vivo via RSS (G1 e Google Notícias) e narra com a voz do aparelho. Grátis, sem servidor.</string>
+    <string name="live_news_generate_button">Gerar e ouvir</string>
+    <string name="live_news_not_now_button">Agora não</string>
+    <string name="live_news_recent_section">Últimos boletins gerados</string>
+    <string name="live_news_show_summary">Ver manchetes do último</string>
+    <string name="live_news_hide_summary">Ocultar manchetes</string>
+    <string name="live_news_delete_cd">Excluir boletim</string>
 </resources>

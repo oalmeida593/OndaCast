@@ -19,8 +19,10 @@ import com.example.data.model.LocalFolderBook
 import com.example.data.model.PlaylistItem
 import com.example.data.model.PodcastShow
 import com.example.data.model.SystemTargetFolder
+import com.example.data.remote.BulletinLength
 import com.example.data.remote.CoverArtCandidate
 import com.example.data.remote.CoverMediaKind
+import com.example.data.remote.LiveNewsBulletinFetcher
 import com.example.data.remote.LyricsManager
 import com.example.data.remote.LyricsOutcome
 import com.example.data.remote.LyricsResult
@@ -30,7 +32,9 @@ import com.example.player.PlaybackController
 import com.example.player.PlaybackUiState
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.ThemePreferenceStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -200,6 +204,20 @@ data class LyricsUiState(
     val searchArtist: String = "",
 )
 
+@Immutable
+data class LiveNewsBulletinUiState(
+    val savedTopic: String = LiveNewsBulletinFetcher.DEFAULT_TOPIC,
+    val topicInput: String = LiveNewsBulletinFetcher.DEFAULT_TOPIC,
+    val selectedLength: BulletinLength = BulletinLength.STANDARD,
+    val isDialogOpen: Boolean = false,
+    val isGenerating: Boolean = false,
+    val stageMessage: String = "",
+    val errorMessage: String? = null,
+    val recentBulletins: List<EpisodeItem> = emptyList(),
+) {
+    val latestBulletin: EpisodeItem? get() = recentBulletins.firstOrNull()
+}
+
 class PodcastViewModel(application: Application) : AndroidViewModel(application) {
     private val database = PodcastDatabase.getInstance(application)
     private val repository = PodcastRepository(application, database.podcastDao())
@@ -264,8 +282,20 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private var autoSyncJob: Job? = null
     private var coverDownloadJob: Job? = null
     private var lyricsJob: Job? = null
+    private var liveNewsJob: Job? = null
     private val _lyricsState = MutableStateFlow(LyricsUiState())
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
+    private val _liveNewsInternal = MutableStateFlow(
+        repository.getLiveNewsTopic().let { saved ->
+            LiveNewsBulletinUiState(savedTopic = saved, topicInput = saved)
+        },
+    )
+    val liveNewsState: StateFlow<LiveNewsBulletinUiState> = combine(
+        _liveNewsInternal,
+        repository.observeLiveNewsBulletins(),
+    ) { state, bulletins ->
+        state.copy(recentBulletins = bulletins)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), _liveNewsInternal.value)
     private var lastAutoSyncAtMs: Long = 0L
     private var lastAutoCoverAtMs: Long = 0L
 
@@ -1900,11 +1930,149 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         _isLyricsOpen.value = false
     }
 
+    fun openLiveNewsDialog() {
+        _liveNewsInternal.update { current ->
+            if (current.isGenerating) {
+                current.copy(isDialogOpen = true)
+            } else {
+                current.copy(
+                    isDialogOpen = true,
+                    topicInput = current.savedTopic,
+                    errorMessage = null,
+                )
+            }
+        }
+    }
+
+    fun dismissLiveNewsDialog() {
+        _liveNewsInternal.update { current ->
+            if (current.isGenerating) current else current.copy(isDialogOpen = false, errorMessage = null)
+        }
+    }
+
+    fun updateLiveNewsTopicInput(value: String) {
+        _liveNewsInternal.update { current ->
+            if (current.isGenerating) current else current.copy(topicInput = value.take(60), errorMessage = null)
+        }
+    }
+
+    fun selectLiveNewsLength(length: BulletinLength) {
+        _liveNewsInternal.update { current ->
+            if (current.isGenerating) current else current.copy(selectedLength = length)
+        }
+    }
+
+    fun onLiveNewsCardActionClick() {
+        val latest = liveNewsState.value.latestBulletin
+        val playback = playbackController.playbackState.value
+        if (latest != null && playback.currentEpisode?.id == latest.id && playback.isPlaying) {
+            playbackController.togglePlayPause()
+        } else {
+            openLiveNewsDialog()
+        }
+    }
+
+    fun generateAndPlayLiveNewsBulletin() {
+        val snapshot = _liveNewsInternal.value
+        if (snapshot.isGenerating) return
+        val normalizedTopic = LiveNewsBulletinFetcher.normalizeTopic(snapshot.topicInput)
+        val length = snapshot.selectedLength
+        val protectedId = playbackController.playbackState.value.currentEpisode?.id
+
+        _liveNewsInternal.update {
+            it.copy(
+                savedTopic = normalizedTopic,
+                topicInput = normalizedTopic,
+                isGenerating = true,
+                stageMessage = "Preparando boletim de $normalizedTopic…",
+                errorMessage = null,
+            )
+        }
+
+        liveNewsJob?.cancel()
+        liveNewsJob = viewModelScope.launch {
+            try {
+                val episode = repository.generateLiveNewsBulletin(
+                    rawTopic = normalizedTopic,
+                    length = length,
+                    protectedEpisodeId = protectedId,
+                    onStageChanged = { stage ->
+                        _liveNewsInternal.update { current ->
+                            if (current.isGenerating) current.copy(stageMessage = stage) else current
+                        }
+                    },
+                )
+                _liveNewsInternal.update {
+                    it.copy(
+                        savedTopic = normalizedTopic,
+                        topicInput = normalizedTopic,
+                        isGenerating = false,
+                        stageMessage = "",
+                        errorMessage = null,
+                        isDialogOpen = false,
+                    )
+                }
+                playbackController.playEpisode(episode)
+            } catch (_: TimeoutCancellationException) {
+                _liveNewsInternal.update {
+                    it.copy(
+                        isGenerating = false,
+                        stageMessage = "",
+                        errorMessage = "A geração do áudio demorou mais do que o esperado. Tente novamente.",
+                    )
+                }
+            } catch (ce: CancellationException) {
+                _liveNewsInternal.update {
+                    it.copy(
+                        isGenerating = false,
+                        stageMessage = "",
+                        errorMessage = null,
+                    )
+                }
+                throw ce
+            } catch (e: Exception) {
+                _liveNewsInternal.update {
+                    it.copy(
+                        isGenerating = false,
+                        stageMessage = "",
+                        errorMessage = e.message?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "Não foi possível gerar o boletim agora. Tente novamente.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelLiveNewsGeneration() {
+        liveNewsJob?.cancel()
+        liveNewsJob = null
+        _liveNewsInternal.update {
+            it.copy(
+                isGenerating = false,
+                stageMessage = "",
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun playLiveNewsBulletin(episode: EpisodeItem) {
+        _liveNewsInternal.update { it.copy(isDialogOpen = false, errorMessage = null) }
+        playOrToggleEpisode(episode)
+    }
+
+    fun deleteLiveNewsBulletin(episode: EpisodeItem) {
+        if (playbackController.playbackState.value.currentEpisode?.id == episode.id) return
+        viewModelScope.launch {
+            repository.deleteLiveNewsBulletin(episode)
+        }
+    }
+
     fun flushPlaybackProgress() {
         playbackController.flushProgressSnapshot()
     }
 
     override fun onCleared() {
+        liveNewsJob?.cancel()
         playbackController.release()
         super.onCleared()
     }

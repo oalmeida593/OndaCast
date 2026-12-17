@@ -72,6 +72,8 @@ import com.example.R
 import com.example.data.model.LocalFolderBook
 import com.example.data.model.PodcastShow
 import com.example.ui.DiscoverUiState
+import com.example.ui.LiveNewsBulletinUiState
+import com.example.ui.components.LiveNewsPodcastCard
 import com.example.ui.components.PodcastArtwork
 import com.example.ui.theme.HeroOverlayBottom
 import com.example.ui.theme.LightInkOnDarkHero
@@ -81,7 +83,10 @@ private val discoverGenres = listOf("Todos", "Cultura", "Tecnologia", "Notícias
 @Composable
 fun DiscoverScreen(
     state: DiscoverUiState,
+    liveNewsState: LiveNewsBulletinUiState,
     localFolders: List<LocalFolderBook>,
+    currentPlayingId: String?,
+    isPlaying: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onSelectGenre: (String) -> Unit,
@@ -90,6 +95,8 @@ fun DiscoverScreen(
     onResumeLocalFolder: (LocalFolderBook) -> Unit,
     onToggleSubscribe: (PodcastShow) -> Unit,
     onPlayHighlight: () -> Unit,
+    onOpenLiveNewsDialog: () -> Unit,
+    onLiveNewsActionClick: () -> Unit,
     onOpenAddRss: () -> Unit,
     onDismissAddRss: () -> Unit,
     onConfirmAddRss: (String) -> Unit,
@@ -267,6 +274,21 @@ fun DiscoverScreen(
                         strokeWidth = 2.dp,
                     )
                 }
+            }
+        }
+
+        if (!showingSearchResults &&
+            (state.selectedGenre == "Todos" || state.selectedGenre == "Notícias")
+        ) {
+            item(key = "discover_live_news_bulletin", contentType = "live_news_card") {
+                LiveNewsPodcastCard(
+                    state = liveNewsState,
+                    currentPlayingId = currentPlayingId,
+                    isPlaying = isPlaying,
+                    onOpenDialog = onOpenLiveNewsDialog,
+                    onActionClick = onLiveNewsActionClick,
+                    cardTestTag = "discover_live_news_card",
+                )
             }
         }
 
