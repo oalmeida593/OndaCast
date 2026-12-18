@@ -271,72 +271,89 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     val subscribedShows: StateFlow<List<PodcastShow>> =
         repository.observeSubscribedShows()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val discoverState: StateFlow<DiscoverUiState> = combine(
         _discoverState,
         subscribedShows,
     ) { state, subscribed ->
-        val subscribedUrls = subscribed.map { it.feedUrl }.toSet()
+        val subscribedUrls = subscribed.mapTo(HashSet(subscribed.size)) { it.feedUrl }
         state.copy(
             featuredShows = state.featuredShows.map {
-                it.copy(isSubscribed = it.feedUrl in subscribedUrls)
+                val sub = it.feedUrl in subscribedUrls
+                if (it.isSubscribed == sub) it else it.copy(isSubscribed = sub)
             },
             searchResults = state.searchResults.map {
-                it.copy(isSubscribed = it.feedUrl in subscribedUrls)
+                val sub = it.feedUrl in subscribedUrls
+                if (it.isSubscribed == sub) it else it.copy(isSubscribed = sub)
             },
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), _discoverState.value)
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), _discoverState.value)
 
     private val localFoldersFlow: StateFlow<List<LocalFolderBook>> =
         repository.observeLocalFolders()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val mostRecentLocalTrackFlow: StateFlow<EpisodeItem?> =
         repository.observeMostRecentLocalAudiobookTrack()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val localShortTracksFlow: StateFlow<List<EpisodeItem>> =
         repository.observeAllLocalShortTracks()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val localAudiobookTracks: StateFlow<List<EpisodeItem>> =
         repository.observeAllLocalAudiobookTracks()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val localPodcastTracks: StateFlow<List<EpisodeItem>> =
         repository.observeAllLocalPodcastTracks()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val localLongTracks: StateFlow<List<EpisodeItem>> =
         repository.observeAllLocalLongTracks()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val allLocalTracksFlow: StateFlow<List<EpisodeItem>> =
         repository.observeAllLocalTracks()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val favoriteEpisodes: StateFlow<List<EpisodeItem>> =
         repository.observeFavoriteEpisodes()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val favoritePodcasts: StateFlow<List<PodcastShow>> =
         repository.observeFavoritePodcasts()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val favoriteFolders: StateFlow<List<LocalFolderBook>> =
         repository.observeFavoriteFolders()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val playlists: StateFlow<List<PlaylistItem>> =
         repository.observePlaylists()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     @Suppress("OPT_IN_USAGE")
     private val selectedPlaylistTracks: StateFlow<List<EpisodeItem>> =
         _selectedPlaylistId.flatMapLatest { playlistId ->
             if (playlistId == null) flowOf(emptyList()) else repository.observePlaylistTracks(playlistId)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        }.distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val playlistDetailState: StateFlow<PlaylistDetailUiState> = combine(
         _selectedPlaylistId,
@@ -348,18 +365,22 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             playlist = playlist,
             tracks = tracks,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistDetailUiState())
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistDetailUiState())
 
     val organizerState: StateFlow<MediaOrganizerUiState> = combine(
         _organizerInternal,
         allLocalTracksFlow,
     ) { state, tracks ->
-        val validIds = tracks.map { it.id }.toSet()
+        val validIds = tracks.mapTo(HashSet(tracks.size)) { it.id }
         state.copy(
             allTracks = tracks,
             selectedTrackIds = state.selectedTrackIds.intersect(validIds),
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MediaOrganizerUiState())
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MediaOrganizerUiState())
 
     val audiobooksState: StateFlow<AudiobooksUiState> = combine(
         localFoldersFlow,
@@ -397,13 +418,16 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             autoMonitorEnabled = autoMonitor,
             isAutoSyncing = autoSyncing,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudiobooksUiState())
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudiobooksUiState())
 
     @Suppress("OPT_IN_USAGE")
     private val selectedFolderTracks: StateFlow<List<EpisodeItem>> =
         _selectedFolderUri.flatMapLatest { uri ->
             if (uri == null) flowOf(emptyList()) else repository.observeEpisodes(uri)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        }.distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val localFolderDetailState: StateFlow<LocalFolderDetailUiState> = combine(
         _selectedFolderUri,
@@ -429,13 +453,16 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             isScanning = scanning,
             errorMessage = error,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalFolderDetailUiState())
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalFolderDetailUiState())
 
     @Suppress("OPT_IN_USAGE")
     private val selectedShowEpisodes: StateFlow<List<EpisodeItem>> =
         _selectedShow.flatMapLatest { show ->
             if (show == null) flowOf(emptyList()) else repository.observeEpisodes(show.feedUrl)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        }.distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val detailState: StateFlow<DetailUiState> = combine(
         _selectedShow,
@@ -457,7 +484,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         val syncedShow = show?.let { s ->
             val isSub = subscribed.any { it.feedUrl == s.feedUrl }
             val isFav = favorites.any { it.feedUrl == s.feedUrl }
-            s.copy(isSubscribed = isSub, isFavorite = isFav)
+            if (s.isSubscribed == isSub && s.isFavorite == isFav) s else s.copy(isSubscribed = isSub, isFavorite = isFav)
         }
         DetailUiState(
             show = syncedShow,
@@ -465,14 +492,18 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
             isLoading = loading,
             errorMessage = error,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailUiState())
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailUiState())
 
     val inProgressEpisodes: StateFlow<List<EpisodeItem>> =
         repository.observeInProgressEpisodes()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val queuedEpisodes: StateFlow<List<EpisodeItem>> =
         repository.observeQueuedEpisodes()
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // Estado estrutural: ignora os ticks de posição para não recompor a tela inteira.
@@ -519,6 +550,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         // isCoverMissing le arquivo (exists/length) para cada faixa:
         // fora da thread principal para nao travar a rolagem.
     }.flowOn(Dispatchers.IO)
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoverDownloadUiState())
 
     init {

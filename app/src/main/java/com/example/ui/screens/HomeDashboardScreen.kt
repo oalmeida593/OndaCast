@@ -23,16 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -246,7 +242,7 @@ fun HomeDashboardScreen(
                     CollectionTileCard(
                         title = stringResource(R.string.collection_audiobooks),
                         count = audiobookFolders.size + audiobooksCount,
-                        icon = Icons.Rounded.Headphones,
+                        icon = AppIcons.Headphones,
                         gradientColors = listOf(TileAudiobooksStart, TileAudiobooksEnd),
                         onClick = { onOpenLibrarySection(LibraryFilter.AUDIOBOOKS) },
                         modifier = Modifier
@@ -256,7 +252,7 @@ fun HomeDashboardScreen(
                     CollectionTileCard(
                         title = stringResource(R.string.collection_music),
                         count = audiobooksState.shortTracks.size,
-                        icon = Icons.Rounded.MusicNote,
+                        icon = AppIcons.MusicNote,
                         gradientColors = listOf(TileMusicStart, TileMusicEnd),
                         onClick = { onOpenLibrarySection(LibraryFilter.MUSIC) },
                         modifier = Modifier
@@ -266,7 +262,7 @@ fun HomeDashboardScreen(
                     CollectionTileCard(
                         title = stringResource(R.string.collection_podcasts),
                         count = podcastsCount,
-                        icon = Icons.Rounded.Podcasts,
+                        icon = AppIcons.Podcasts,
                         gradientColors = listOf(TilePodcastsStart, TilePodcastsEnd),
                         onClick = { onOpenLibrarySection(LibraryFilter.PODCASTS) },
                         modifier = Modifier
@@ -282,7 +278,7 @@ fun HomeDashboardScreen(
                     CollectionTileCard(
                         title = stringResource(R.string.collection_playlists),
                         count = playlistsCount,
-                        icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                        icon = AppIcons.PlaylistPlay,
                         gradientColors = listOf(TilePlaylistsStart, TilePlaylistsEnd),
                         onClick = { onOpenLibrarySection(LibraryFilter.PLAYLISTS) },
                         modifier = Modifier
@@ -558,7 +554,7 @@ private fun FeaturedListenCard(
                             .testTag("home_featured_play_button"),
                     ) {
                         Icon(
-                            imageVector = if (isPlayingNow) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (isPlayingNow) AppIcons.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

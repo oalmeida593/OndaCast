@@ -17,11 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Sync
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -67,7 +64,7 @@ fun BatchFolderImportDialog(
         onDismissRequest = { if (!state.isInspecting) onDismiss() },
         icon = {
             Icon(
-                imageVector = Icons.Rounded.FolderCopy,
+                imageVector = AppIcons.FolderCopy,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )
@@ -99,7 +96,7 @@ fun BatchFolderImportDialog(
                         .testTag("batch_pick_folder_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CreateNewFolder,
+                        imageVector = AppIcons.CreateNewFolder,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -266,7 +263,7 @@ private fun PendingFolderRow(
                 onCheckedChange = { onToggle() },
             )
             Icon(
-                imageVector = Icons.Rounded.Folder,
+                imageVector = AppIcons.Folder,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(20.dp),
@@ -438,7 +435,7 @@ fun FolderAutoMonitorCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Sync,
+                imageVector = AppIcons.Sync,
                 contentDescription = null,
                 tint = if (autoMonitorEnabled) {
                     MaterialTheme.colorScheme.primary

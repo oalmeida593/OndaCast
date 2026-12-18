@@ -30,11 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Search
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -98,7 +96,7 @@ fun CoverPickerDialog(
         onDismissRequest = { if (!state.isApplying) onDismiss() },
         icon = {
             Icon(
-                imageVector = Icons.Rounded.ImageSearch,
+                imageVector = AppIcons.ImageSearch,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )
@@ -214,7 +212,7 @@ fun CoverPickerDialog(
                             .testTag("cover_picker_gallery_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
+                            imageVector = AppIcons.PhotoLibrary,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -432,7 +430,7 @@ fun CoverDownloadBannerCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
+                    imageVector = AppIcons.AutoAwesome,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(20.dp),

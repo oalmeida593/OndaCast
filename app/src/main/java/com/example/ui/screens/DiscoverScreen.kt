@@ -26,13 +26,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BookmarkAdded
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -148,7 +145,7 @@ fun DiscoverScreen(
                         .testTag("open_add_rss_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.RssFeed,
+                        imageVector = AppIcons.RssFeed,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -472,9 +469,9 @@ fun PodcastShowCard(
             ) {
                 Icon(
                     imageVector = if (show.isSubscribed) {
-                        Icons.Rounded.BookmarkAdded
+                        AppIcons.BookmarkAdded
                     } else {
-                        Icons.Rounded.BookmarkBorder
+                        AppIcons.BookmarkBorder
                     },
                     contentDescription = stringResource(
                         if (show.isSubscribed) R.string.subscribed else R.string.subscribe
@@ -503,7 +500,7 @@ private fun AddRssDialog(
         onDismissRequest = { if (!isLoading) onDismiss() },
         icon = {
             Icon(
-                imageVector = Icons.Rounded.RssFeed,
+                imageVector = AppIcons.RssFeed,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )

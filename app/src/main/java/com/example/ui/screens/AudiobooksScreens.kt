@@ -21,22 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.VerifiedUser
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -139,7 +129,7 @@ fun AudiobooksScreen(
                         .testTag("add_local_folder_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CreateNewFolder,
+                        imageVector = AppIcons.CreateNewFolder,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -162,7 +152,7 @@ fun AudiobooksScreen(
                         onClick = { onSelectFilter(LocalAudioFilter.AUDIOBOOKS) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                imageVector = AppIcons.MenuBook,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -187,7 +177,7 @@ fun AudiobooksScreen(
                         onClick = { onSelectFilter(LocalAudioFilter.MUSIC_SHORT) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.MusicNote,
+                                imageVector = AppIcons.MusicNote,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -232,9 +222,9 @@ fun AudiobooksScreen(
                         leadingIcon = {
                             Icon(
                                 imageVector = if (isBatteryOptimizationIgnored) {
-                                    Icons.Rounded.VerifiedUser
+                                    AppIcons.VerifiedUser
                                 } else {
-                                    Icons.Rounded.BatteryAlert
+                                    AppIcons.BatteryAlert
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
@@ -319,7 +309,7 @@ fun AudiobooksScreen(
                         ) {
                             Box(modifier = Modifier.padding(18.dp)) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                    imageVector = AppIcons.MenuBook,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(44.dp),
@@ -346,7 +336,7 @@ fun AudiobooksScreen(
                                 .testTag("empty_pick_folder_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.FolderOpen,
+                                imageVector = AppIcons.FolderOpen,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -482,7 +472,7 @@ private fun ResumeAudiobookHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.History,
+                    imageVector = AppIcons.History,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(16.dp),
@@ -559,7 +549,7 @@ private fun ResumeAudiobookHeroCard(
                     .testTag("resume_last_audiobook_button"),
             ) {
                 Icon(
-                    imageVector = if (isActivePlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    imageVector = if (isActivePlaying) AppIcons.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
@@ -651,7 +641,7 @@ fun LocalFolderCard(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Bookmark,
+                            imageVector = AppIcons.Bookmark,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(13.dp),
@@ -776,7 +766,7 @@ fun LocalFolderDetailScreen(
                             .testTag("folder_detail_cover_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ImageSearch,
+                            imageVector = AppIcons.ImageSearch,
                             contentDescription = stringResource(R.string.search_cover_cd),
                             tint = MaterialTheme.colorScheme.primary,
                         )
@@ -809,7 +799,7 @@ fun LocalFolderDetailScreen(
                             .testTag("folder_detail_remove_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
+                            imageVector = AppIcons.DeleteOutline,
                             contentDescription = stringResource(R.string.remove_folder_cd),
                             tint = MaterialTheme.colorScheme.error,
                         )
@@ -855,7 +845,7 @@ fun LocalFolderDetailScreen(
                                     .padding(4.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.ImageSearch,
+                                    imageVector = AppIcons.ImageSearch,
                                     contentDescription = stringResource(R.string.search_cover_cd),
                                     modifier = Modifier
                                         .padding(4.dp)

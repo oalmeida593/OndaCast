@@ -34,24 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Forward30
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Podcasts
-import androidx.compose.material.icons.rounded.Replay10
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.VerifiedUser
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -76,6 +63,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -111,7 +100,7 @@ fun PodcastArtwork(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Podcasts,
+                    imageVector = AppIcons.Podcasts,
                     contentDescription = contentDescription,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp),
@@ -145,8 +134,25 @@ fun AnimatedEqualizerBars(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    if (isPlaying) {
+        PlayingEqualizerBars(modifier = modifier)
+    } else {
+        Row(
+            modifier = modifier.height(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            EqualizerBar(scaleYProvider = { 0.35f })
+            EqualizerBar(scaleYProvider = { 0.55f })
+            EqualizerBar(scaleYProvider = { 0.30f })
+        }
+    }
+}
+
+@Composable
+private fun PlayingEqualizerBars(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "eqTransition")
-    val bar1 by transition.animateFloat(
+    val bar1 = transition.animateFloat(
         initialValue = 0.25f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -155,7 +161,7 @@ fun AnimatedEqualizerBars(
         ),
         label = "bar1",
     )
-    val bar2 by transition.animateFloat(
+    val bar2 = transition.animateFloat(
         initialValue = 0.85f,
         targetValue = 0.2f,
         animationSpec = infiniteRepeatable(
@@ -164,7 +170,7 @@ fun AnimatedEqualizerBars(
         ),
         label = "bar2",
     )
-    val bar3 by transition.animateFloat(
+    val bar3 = transition.animateFloat(
         initialValue = 0.35f,
         targetValue = 0.9f,
         animationSpec = infiniteRepeatable(
@@ -179,20 +185,25 @@ fun AnimatedEqualizerBars(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        listOf(
-            if (isPlaying) bar1 else 0.35f,
-            if (isPlaying) bar2 else 0.55f,
-            if (isPlaying) bar3 else 0.3f,
-        ).forEach { heightFraction ->
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .fillMaxHeight(heightFraction)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-            )
-        }
+        EqualizerBar(scaleYProvider = { bar1.value })
+        EqualizerBar(scaleYProvider = { bar2.value })
+        EqualizerBar(scaleYProvider = { bar3.value })
     }
+}
+
+@Composable
+private fun EqualizerBar(scaleYProvider: () -> Float) {
+    Box(
+        modifier = Modifier
+            .width(3.dp)
+            .fillMaxHeight()
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 1f)
+                scaleY = scaleYProvider()
+            }
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+    )
 }
 
 @Composable
@@ -285,7 +296,7 @@ fun MiniPlayerBar(
                         )
                     } else {
                         Icon(
-                            imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (playbackState.isPlaying) AppIcons.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(
                                 if (playbackState.isPlaying) R.string.pause_cd else R.string.play_cd
                             ),
@@ -396,7 +407,7 @@ fun NowPlayingSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.GraphicEq,
+                                imageVector = AppIcons.GraphicEq,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
@@ -416,7 +427,7 @@ fun NowPlayingSheet(
                             .testTag("now_playing_queue_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            imageVector = AppIcons.QueueMusic,
                             contentDescription = stringResource(R.string.tab_queue),
                             tint = MaterialTheme.colorScheme.onBackground,
                         )
@@ -509,7 +520,7 @@ fun NowPlayingSheet(
                                         .testTag("now_playing_lyrics_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Lyrics,
+                                        imageVector = AppIcons.Lyrics,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -525,7 +536,7 @@ fun NowPlayingSheet(
                                         .testTag("now_playing_playlist_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                        imageVector = AppIcons.PlaylistPlay,
                                         contentDescription = stringResource(R.string.add_to_playlist_cd),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -586,7 +597,7 @@ fun NowPlayingSheet(
                             .testTag("skip_backward_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Replay10,
+                            imageVector = AppIcons.Replay10,
                             contentDescription = stringResource(R.string.rewind_15_cd),
                             modifier = Modifier.size(34.dp),
                         )
@@ -610,7 +621,7 @@ fun NowPlayingSheet(
                             )
                         } else {
                             Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                imageVector = if (playbackState.isPlaying) AppIcons.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = stringResource(
                                     if (playbackState.isPlaying) R.string.pause_cd else R.string.play_cd
                                 ),
@@ -626,7 +637,7 @@ fun NowPlayingSheet(
                             .testTag("skip_forward_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Forward30,
+                            imageVector = AppIcons.Forward30,
                             contentDescription = stringResource(R.string.forward_30_cd),
                             modifier = Modifier.size(34.dp),
                         )
@@ -653,7 +664,7 @@ fun NowPlayingSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Speed,
+                                imageVector = AppIcons.Speed,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(18.dp),
@@ -691,7 +702,7 @@ fun NowPlayingSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Bedtime,
+                                imageVector = AppIcons.Bedtime,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(18.dp),
@@ -730,7 +741,7 @@ fun NowPlayingSheet(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.BluetoothAudio,
+                                imageVector = AppIcons.BluetoothAudio,
                                 contentDescription = null,
                                 tint = if (playbackState.bluetoothAutoResumeEnabled) {
                                     MaterialTheme.colorScheme.primary
@@ -776,7 +787,7 @@ fun NowPlayingSheet(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Shield,
+                                imageVector = AppIcons.Shield,
                                 contentDescription = null,
                                 tint = if (playbackState.keepBackgroundSessionEnabled) {
                                     MaterialTheme.colorScheme.primary
@@ -837,9 +848,9 @@ fun NowPlayingSheet(
                         ) {
                             Icon(
                                 imageVector = if (playbackState.isBatteryOptimizationIgnored) {
-                                    Icons.Rounded.VerifiedUser
+                                    AppIcons.VerifiedUser
                                 } else {
-                                    Icons.Rounded.BatteryAlert
+                                    AppIcons.BatteryAlert
                                 },
                                 contentDescription = null,
                                 tint = if (playbackState.isBatteryOptimizationIgnored) {

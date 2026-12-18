@@ -199,4 +199,19 @@
     <string name="podcasts_empty_title">Nenhum podcast por aqui</string>
     <string name="podcasts_empty_body">Escaneie os áudios do aparelho ou explore podcasts e feeds RSS para ouvir aqui.</string>
     <string name="scan_device_button">Escanear celular</string>
+    <string name="ai_news_badge">PODCAST IA • AO VIVO</string>
+    <string name="ai_news_show_title">Boletim de Notícias ao Vivo</string>
+    <string name="ai_news_featured_subtitle">Gera na hora um resumo das últimas notícias narrado como podcast</string>
+    <string name="ai_news_generate_button">Gerar áudio na hora</string>
+    <string name="ai_news_listen_last_button">Ouvir último</string>
+    <string name="ai_news_player_button">Novo boletim IA</string>
+    <string name="ai_news_dialog_title">Gerar boletim de notícias</string>
+    <string name="ai_news_dialog_subtitle">Escolha a cidade ou assunto. O OndaCast busca as notícias mais recentes, escreve o roteiro e gera o áudio na hora.</string>
+    <string name="ai_news_topic_hint">Cidade ou tema (ex.: Araraquara)</string>
+    <string name="ai_news_voice_label">Voz da narração</string>
+    <string name="ai_news_confirm_generate">Gerar e ouvir agora</string>
+    <string name="ai_news_stage_fetching">1/3 Buscando notícias atualizadas…</string>
+    <string name="ai_news_stage_writing">2/3 Resumindo e montando roteiro com IA…</string>
+    <string name="ai_news_stage_audio">3/3 Gerando narração em áudio na hora…</string>
+    <string name="ai_news_history_title">Boletins gerados recentemente</string>
 </resources>

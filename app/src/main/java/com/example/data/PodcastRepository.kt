@@ -12,6 +12,7 @@ import com.example.data.local.PlaylistTrackEntity
 import com.example.data.local.PodcastDao
 import com.example.data.local.toDomain
 import com.example.data.local.toEntity
+import com.example.data.model.AI_NEWS_FEED_KEY
 import com.example.data.model.DEVICE_AUDIOBOOK_FEED_KEY
 import com.example.data.model.DEVICE_MUSIC_FEED_KEY
 import com.example.data.model.DEVICE_PODCAST_FEED_KEY
@@ -23,7 +24,10 @@ import com.example.data.model.SystemTargetFolder
 import com.example.data.remote.CoverArtCandidate
 import com.example.data.remote.CoverArtManager
 import com.example.data.remote.CoverMediaKind
+import com.example.data.remote.GeneratedNewsBulletin
 import com.example.data.remote.ItunesSearchApi
+import com.example.data.remote.NewsBulletinGenerator
+import com.example.data.remote.NewsBulletinStage
 import com.example.data.remote.RssFeedParser
 import com.example.player.AppBehaviorPreferences
 import com.squareup.moshi.Moshi
@@ -111,6 +115,7 @@ class PodcastRepository(
     private val localScanner = LocalAudiobookScanner(appContext)
     private val deviceMediaOrganizer = DeviceMediaOrganizer(appContext)
     private val coverArtManager = CoverArtManager(appContext, okHttpClient, moshi)
+    private val newsBulletinGenerator = NewsBulletinGenerator(appContext, okHttpClient)
 
     val featuredShows: List<PodcastShow> = listOf(
         PodcastShow(
@@ -168,6 +173,30 @@ class PodcastRepository(
 
     fun observeEpisodes(feedUrl: String): Flow<List<EpisodeItem>> =
         dao.observeEpisodesForFeed(feedUrl).map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+
+    fun observeAiNewsBulletins(): Flow<List<EpisodeItem>> =
+        observeEpisodes(AI_NEWS_FEED_KEY)
+
+    fun aiNewsShow(): PodcastShow = newsBulletinGenerator.defaultShow()
+
+    suspend fun generateLiveNewsBulletin(
+        topic: String,
+        voiceId: String,
+        onStage: (NewsBulletinStage) -> Unit = {},
+    ): GeneratedNewsBulletin = withContext(Dispatchers.IO) {
+        val generated = newsBulletinGenerator.generateBulletin(
+            topic = topic,
+            voiceId = voiceId,
+            onStage = onStage,
+        )
+        val existingShow = dao.getPodcastByFeed(AI_NEWS_FEED_KEY)
+        val show = (existingShow?.toDomain() ?: aiNewsShow()).copy(
+            isSubscribed = true,
+        )
+        dao.upsertPodcast(show.toEntity(subscribed = true))
+        dao.upsertEpisode(generated.episode.toEntity())
+        generated
+    }
 
     fun observeInProgressEpisodes(): Flow<List<EpisodeItem>> =
         dao.observeInProgressEpisodes().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
@@ -909,6 +938,9 @@ class PodcastRepository(
     }
 
     suspend fun refreshFeed(show: PodcastShow): PodcastShow = withContext(Dispatchers.IO) {
+        if (show.feedUrl == AI_NEWS_FEED_KEY) {
+            return@withContext dao.getPodcastByFeed(AI_NEWS_FEED_KEY)?.toDomain() ?: aiNewsShow()
+        }
         val parsed = rssFeedParser.fetchAndParse(
             feedUrl = show.feedUrl,
             fallbackGenre = show.genre,

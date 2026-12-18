@@ -7,6 +7,7 @@ const val AUDIOBOOK_LONG_DURATION_MS: Long = 45L * 60L * 1000L
 const val DEVICE_AUDIOBOOK_FEED_KEY: String = "device://scanned_audiobooks"
 const val DEVICE_PODCAST_FEED_KEY: String = "device://scanned_podcasts"
 const val DEVICE_MUSIC_FEED_KEY: String = "device://scanned_music"
+const val AI_NEWS_FEED_KEY: String = "onda://ai_news_podcast"
 
 @Immutable
 data class PodcastShow(

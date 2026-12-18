@@ -3,10 +3,8 @@ package com.example.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
@@ -161,9 +159,9 @@ private fun ThemeModeDropdownMenu(
 }
 
 private fun themeModeIcon(mode: AppThemeMode): ImageVector = when (mode) {
-    AppThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
-    AppThemeMode.DARK -> Icons.Rounded.DarkMode
-    AppThemeMode.LIGHT -> Icons.Rounded.LightMode
+    AppThemeMode.SYSTEM -> AppIcons.BrightnessAuto
+    AppThemeMode.DARK -> AppIcons.DarkMode
+    AppThemeMode.LIGHT -> AppIcons.LightMode
 }
 
 @Composable

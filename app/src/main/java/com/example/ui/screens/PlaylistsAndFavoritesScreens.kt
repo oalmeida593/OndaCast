@@ -20,12 +20,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -118,7 +117,7 @@ fun LazyListScope.playlistsLibraryItems(
                     ) {
                         Box(modifier = Modifier.padding(16.dp)) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                imageVector = AppIcons.PlaylistPlay,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(44.dp),
@@ -226,7 +225,7 @@ private fun PlaylistSummaryCard(
                 modifier = Modifier.minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                    imageVector = AppIcons.DeleteOutline,
                     contentDescription = "Excluir playlist",
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -432,7 +431,7 @@ fun PlaylistDetailScreen(
                         modifier = Modifier.minimumInteractiveComponentSize(),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
+                            imageVector = AppIcons.DeleteOutline,
                             contentDescription = "Excluir playlist",
                             tint = MaterialTheme.colorScheme.error,
                         )

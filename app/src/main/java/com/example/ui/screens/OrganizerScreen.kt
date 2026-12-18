@@ -22,22 +22,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.VerifiedUser
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -278,7 +269,7 @@ fun OrganizerScreen(
                             Text(text = stringResource(R.string.organizer_scanning))
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.TravelExplore,
+                                imageVector = AppIcons.TravelExplore,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -298,7 +289,7 @@ fun OrganizerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
+                                imageVector = AppIcons.VerifiedUser,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(18.dp),
@@ -398,7 +389,7 @@ fun OrganizerScreen(
                     )
 
                     SystemFolderPickerRow(
-                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                        icon = AppIcons.MenuBook,
                         label = stringResource(R.string.organizer_audiobook_folder_label),
                         folderName = state.audiobookTargetFolder?.displayName,
                         onPick = { audiobookFolderPicker.launch(null) },
@@ -408,7 +399,7 @@ fun OrganizerScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
 
                     SystemFolderPickerRow(
-                        icon = Icons.Rounded.Podcasts,
+                        icon = AppIcons.Podcasts,
                         label = stringResource(R.string.organizer_podcast_folder_label),
                         folderName = state.podcastTargetFolder?.displayName,
                         onPick = { podcastFolderPicker.launch(null) },
@@ -418,7 +409,7 @@ fun OrganizerScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
 
                     SystemFolderPickerRow(
-                        icon = Icons.Rounded.MusicNote,
+                        icon = AppIcons.MusicNote,
                         label = stringResource(R.string.organizer_music_folder_label),
                         folderName = state.musicTargetFolder?.displayName,
                         onPick = { musicFolderPicker.launch(null) },
@@ -443,7 +434,7 @@ fun OrganizerScreen(
                             Text("Movendo arquivos…")
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
+                                imageVector = AppIcons.AutoAwesome,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -535,7 +526,7 @@ fun OrganizerScreen(
                                 onClick = { onSelectFilter(OrganizerFilter.AUDIOBOOK_LONG) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                        imageVector = AppIcons.MenuBook,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -558,7 +549,7 @@ fun OrganizerScreen(
                                 onClick = { onSelectFilter(OrganizerFilter.PODCAST_LONG) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.Podcasts,
+                                        imageVector = AppIcons.Podcasts,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -581,7 +572,7 @@ fun OrganizerScreen(
                                 onClick = { onSelectFilter(OrganizerFilter.MUSIC_SHORT) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.MusicNote,
+                                        imageVector = AppIcons.MusicNote,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -667,7 +658,7 @@ fun OrganizerScreen(
                                         .testTag("organizer_move_audiobooks_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                        imageVector = AppIcons.DriveFileMove,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -684,7 +675,7 @@ fun OrganizerScreen(
                                         .testTag("organizer_move_podcasts_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                        imageVector = AppIcons.DriveFileMove,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -701,7 +692,7 @@ fun OrganizerScreen(
                                         .testTag("organizer_move_music_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                        imageVector = AppIcons.DriveFileMove,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -718,7 +709,7 @@ fun OrganizerScreen(
                                         .testTag("organizer_move_custom_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.FolderOpen,
+                                        imageVector = AppIcons.FolderOpen,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -996,7 +987,7 @@ private fun OrganizerTrackRow(
                             text = { Text(stringResource(R.string.add_to_playlist_cd)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                    imageVector = AppIcons.PlaylistAdd,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1012,7 +1003,7 @@ private fun OrganizerTrackRow(
                                 text = { Text(onReclassifyLabel) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                        imageVector = AppIcons.DriveFileMove,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
@@ -1045,7 +1036,7 @@ private fun OrganizerTrackRow(
                 modifier = Modifier.minimumInteractiveComponentSize(),
             ) {
                 Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    imageVector = if (isPlaying) AppIcons.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(if (isPlaying) R.string.pause_cd else R.string.play_cd),
                 )
             }

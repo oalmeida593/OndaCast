@@ -25,24 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.BookmarkAdded
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.FolderCopy
-import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Refresh
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -301,7 +291,7 @@ fun LibraryScreen(
                         EmptyStateCard(
                             icon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.FolderCopy,
+                                    imageVector = AppIcons.FolderCopy,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(44.dp),
@@ -363,7 +353,7 @@ fun LibraryScreen(
                         EmptyStateCard(
                             icon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Podcasts,
+                                    imageVector = AppIcons.Podcasts,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(44.dp),
@@ -384,7 +374,7 @@ fun LibraryScreen(
                         EmptyStateCard(
                             icon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
+                                    imageVector = AppIcons.MusicNote,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.size(44.dp),
@@ -446,7 +436,7 @@ fun LibraryScreen(
                         EmptyStateCard(
                             icon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    imageVector = AppIcons.QueueMusic,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.size(44.dp),
@@ -567,7 +557,7 @@ fun QueueScreen(
                 EmptyStateCard(
                     icon = {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            imageVector = AppIcons.QueueMusic,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(44.dp),
@@ -703,7 +693,7 @@ fun PodcastDetailScreen(
                             .testTag("detail_edit_cover_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ImageSearch,
+                            imageVector = AppIcons.ImageSearch,
                             contentDescription = stringResource(R.string.search_cover_cd),
                             tint = MaterialTheme.colorScheme.primary,
                         )
@@ -769,7 +759,7 @@ fun PodcastDetailScreen(
                                     .padding(4.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.ImageSearch,
+                                    imageVector = AppIcons.ImageSearch,
                                     contentDescription = stringResource(R.string.search_cover_cd),
                                     modifier = Modifier
                                         .padding(4.dp)
@@ -834,7 +824,7 @@ fun PodcastDetailScreen(
                                     .testTag("detail_subscribe_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.BookmarkAdded,
+                                    imageVector = AppIcons.BookmarkAdded,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -850,7 +840,7 @@ fun PodcastDetailScreen(
                                     .testTag("detail_subscribe_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.BookmarkBorder,
+                                    imageVector = AppIcons.BookmarkBorder,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -897,7 +887,7 @@ fun PodcastDetailScreen(
                 EmptyStateCard(
                     icon = {
                         Icon(
-                            imageVector = Icons.Rounded.Podcasts,
+                            imageVector = AppIcons.Podcasts,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(40.dp),
@@ -1046,7 +1036,7 @@ fun EpisodeRowCard(
 
                 if (isCurrent) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        imageVector = if (isPlaying) AppIcons.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(if (isPlaying) R.string.pause_cd else R.string.play_cd),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
@@ -1124,7 +1114,7 @@ fun EpisodeRowCard(
                                     text = { Text(text = stringResource(R.string.add_to_playlist_cd)) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                            imageVector = AppIcons.PlaylistPlay,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -1143,7 +1133,7 @@ fun EpisodeRowCard(
                                     text = { Text(text = stringResource(R.string.add_to_queue_cd)) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                            imageVector = AppIcons.PlaylistAdd,
                                             contentDescription = null,
                                             tint = if (episode.queuedOrder != null) {
                                                 MaterialTheme.colorScheme.primary
@@ -1185,7 +1175,7 @@ fun EpisodeRowCard(
                                     text = { Text(text = stringResource(R.string.move_to_audiobooks_cd)) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Rounded.Headphones,
+                                            imageVector = AppIcons.Headphones,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -1204,7 +1194,7 @@ fun EpisodeRowCard(
                                     text = { Text(text = stringResource(R.string.move_to_podcasts_cd)) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Rounded.Podcasts,
+                                            imageVector = AppIcons.Podcasts,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )

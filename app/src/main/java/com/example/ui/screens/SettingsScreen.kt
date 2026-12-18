@@ -21,21 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.BluetoothAudio
-import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.VerifiedUser
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -145,7 +132,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         SettingsSwitchRow(
-                            icon = Icons.Rounded.Sync,
+                            icon = AppIcons.Sync,
                             title = stringResource(R.string.auto_monitor_folders_title),
                             subtitle = stringResource(R.string.auto_monitor_folders_desc),
                             checked = autoMonitorEnabled,
@@ -153,7 +140,7 @@ fun SettingsScreen(
                             testTag = "settings_auto_monitor_switch",
                         )
                         SettingsSwitchRow(
-                            icon = Icons.Rounded.AutoAwesome,
+                            icon = AppIcons.AutoAwesome,
                             title = stringResource(R.string.auto_cover_download_title),
                             subtitle = stringResource(R.string.auto_cover_download_desc),
                             checked = coverDownloadState.autoDownloadEnabled,
@@ -162,7 +149,7 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsActionRow(
-                            icon = Icons.Rounded.ImageSearch,
+                            icon = AppIcons.ImageSearch,
                             title = stringResource(R.string.download_missing_covers_title),
                             subtitle = if (coverDownloadState.isDownloading && coverDownloadState.progress != null && coverDownloadState.progress.total > 0) {
                                 stringResource(
@@ -212,7 +199,7 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsActionRow(
-                            icon = Icons.Rounded.TravelExplore,
+                            icon = AppIcons.TravelExplore,
                             title = stringResource(R.string.organizer_title),
                             subtitle = stringResource(R.string.organizer_subtitle),
                             onClick = onOpenOrganizer,
@@ -220,7 +207,7 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsActionRow(
-                            icon = Icons.Rounded.CreateNewFolder,
+                            icon = AppIcons.CreateNewFolder,
                             title = stringResource(R.string.batch_import_title),
                             subtitle = stringResource(R.string.add_multiple_folders_button),
                             onClick = onOpenBatchImport,
@@ -228,7 +215,7 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsActionRow(
-                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                            icon = AppIcons.QueueMusic,
                             title = stringResource(R.string.settings_open_queue_title),
                             subtitle = stringResource(R.string.tab_queue),
                             onClick = onOpenQueue,
@@ -253,7 +240,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         SettingsSwitchRow(
-                            icon = Icons.Rounded.Shield,
+                            icon = AppIcons.Shield,
                             title = stringResource(R.string.keep_background_session_title),
                             subtitle = stringResource(R.string.keep_background_session_desc),
                             checked = keepBackgroundSessionEnabled,
@@ -262,7 +249,7 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsSwitchRow(
-                            icon = Icons.Rounded.BluetoothAudio,
+                            icon = AppIcons.BluetoothAudio,
                             title = stringResource(R.string.bluetooth_auto_resume_label),
                             subtitle = null,
                             checked = bluetoothAutoResumeEnabled,
@@ -272,9 +259,9 @@ fun SettingsScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                         SettingsActionRow(
                             icon = if (isBatteryOptimizationIgnored) {
-                                Icons.Rounded.VerifiedUser
+                                AppIcons.VerifiedUser
                             } else {
-                                Icons.Rounded.BatteryAlert
+                                AppIcons.BatteryAlert
                             },
                             title = stringResource(R.string.battery_protection_title),
                             subtitle = stringResource(
@@ -296,7 +283,7 @@ fun SettingsScreen(
                         if (!notificationsGranted) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                             SettingsActionRow(
-                                icon = Icons.Rounded.NotificationsActive,
+                                icon = AppIcons.NotificationsActive,
                                 title = stringResource(R.string.settings_notifications_label),
                                 subtitle = stringResource(R.string.settings_notifications_desc),
                                 badgeText = stringResource(R.string.settings_notifications_action),
@@ -330,9 +317,9 @@ private fun ThemeSegmentedControl(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val items = listOf(
-                Triple(AppThemeMode.LIGHT, R.string.theme_mode_light, Icons.Rounded.LightMode),
-                Triple(AppThemeMode.DARK, R.string.theme_mode_dark, Icons.Rounded.DarkMode),
-                Triple(AppThemeMode.SYSTEM, R.string.settings_theme_auto, Icons.Rounded.BrightnessAuto),
+                Triple(AppThemeMode.LIGHT, R.string.theme_mode_light, AppIcons.LightMode),
+                Triple(AppThemeMode.DARK, R.string.theme_mode_dark, AppIcons.DarkMode),
+                Triple(AppThemeMode.SYSTEM, R.string.settings_theme_auto, AppIcons.BrightnessAuto),
             )
             items.forEach { (mode, labelRes, icon) ->
                 val selected = mode == selectedMode
