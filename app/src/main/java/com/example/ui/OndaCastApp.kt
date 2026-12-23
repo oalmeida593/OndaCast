@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.Manifest
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -60,7 +61,9 @@ import com.example.data.model.LocalFolderBook
 import com.example.data.model.PlaylistItem
 import com.example.data.model.PodcastShow
 import com.example.ui.components.AddToPlaylistDialog
+import com.example.ui.components.AmbientVolumeDialog
 import com.example.ui.components.BatchFolderImportDialog
+import com.example.ui.components.CarMotionConfigDialog
 import com.example.ui.components.CoverPickerDialog
 import com.example.ui.components.LyricsSheet
 import com.example.ui.components.MiniPlayerBar
@@ -125,6 +128,32 @@ fun OndaCastApp(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
         viewModel.onMediaStoreDeleteResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val ambientController = viewModel.playbackController.ambientVolumeController
+        ambientController.refreshPermission()
+        if (granted) {
+            ambientController.setEnabled(true)
+        }
+    }
+
+    val requestMicPermission: () -> Unit = remember(micPermissionLauncher) {
+        { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+    }
+
+    val toggleAmbientVolume: (Boolean) -> Unit = remember(viewModel, requestMicPermission) {
+        { enabled ->
+            val ambientController = viewModel.playbackController.ambientVolumeController
+            if (enabled && !ambientController.hasRecordAudioPermission()) {
+                ambientController.setEnabled(true)
+                requestMicPermission()
+            } else {
+                ambientController.setEnabled(enabled)
+            }
+        }
     }
 
     LaunchedEffect(organizerState.pendingDeleteIntentSender) {
@@ -298,6 +327,7 @@ fun OndaCastApp(
                                         onPlayHighlight = playHighlightWithPermission,
                                         onPlayPlaylist = playPlaylistWithPermission,
                                         onRequestNotificationPermission = onRequestNotificationPermission,
+                                        onToggleAmbientVolume = toggleAmbientVolume,
                                     )
                                 }
                                 if (hasMiniPlayer) {
@@ -398,6 +428,7 @@ fun OndaCastApp(
                             onPlayHighlight = playHighlightWithPermission,
                             onPlayPlaylist = playPlaylistWithPermission,
                             onRequestNotificationPermission = onRequestNotificationPermission,
+                            onToggleAmbientVolume = toggleAmbientVolume,
                         )
                     }
                 }
@@ -496,6 +527,14 @@ fun OndaCastApp(
             },
             onDismiss = viewModel::dismissAddToPlaylistDialog,
         )
+
+        AmbientVolumeDialogHost(
+            viewModel = viewModel,
+            onToggleEnabled = toggleAmbientVolume,
+            onRequestMicPermission = requestMicPermission,
+        )
+
+        CarMotionDialogHost(viewModel = viewModel)
     }
 }
 
@@ -536,6 +575,7 @@ private fun MainTabOrDetailContent(
     onPlayHighlight: () -> Unit,
     onPlayPlaylist: (PlaylistItem) -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onToggleAmbientVolume: (Boolean) -> Unit,
 ) {
     when {
         organizerState.isOpen -> {
@@ -733,6 +773,12 @@ private fun MainTabOrDetailContent(
                     onOpenBatterySettings = viewModel::openBatteryOptimizationSettings,
                     onToggleBluetoothAutoResume = viewModel.playbackController::toggleBluetoothAutoResume,
                     onRequestNotificationPermission = onRequestNotificationPermission,
+                    ambientVolumeStateFlow = viewModel.playbackController.ambientVolumeController.uiState,
+                    onToggleAmbientVolume = onToggleAmbientVolume,
+                    onOpenAmbientVolumeConfig = viewModel::openAmbientVolumeDialog,
+                    carMotionStateFlow = viewModel.playbackController.carMotionController.uiState,
+                    onToggleCarMotion = viewModel.playbackController.carMotionController::setEnabled,
+                    onOpenCarMotionConfig = viewModel::openCarMotionDialog,
                     bottomContentPadding = bottomContentPadding,
                 )
             }
@@ -835,5 +881,59 @@ private fun PlaybackProgressLyrics(
         onClose = onClose,
         onSeekTo = onSeekTo,
         onRetry = onRetry,
+    )
+}
+
+@Composable
+private fun AmbientVolumeDialogHost(
+    viewModel: PodcastViewModel,
+    onToggleEnabled: (Boolean) -> Unit,
+    onRequestMicPermission: () -> Unit,
+) {
+    val isOpen by viewModel.isAmbientVolumeDialogOpen.collectAsStateWithLifecycle()
+    if (!isOpen) return
+    val ambientController = viewModel.playbackController.ambientVolumeController
+    val ambientState by ambientController.uiState.collectAsStateWithLifecycle()
+    AmbientVolumeDialog(
+        state = ambientState,
+        onToggleEnabled = onToggleEnabled,
+        onRequestMicPermission = onRequestMicPermission,
+        onTogglePreview = { preview ->
+            if (preview && !ambientController.hasRecordAudioPermission()) {
+                onRequestMicPermission()
+            } else {
+                ambientController.setPreviewActive(preview)
+            }
+        },
+        onCalibrate = {
+            if (!ambientController.hasRecordAudioPermission()) {
+                onRequestMicPermission()
+            } else {
+                ambientController.calibrateBaseline()
+            }
+        },
+        onSelectMic = ambientController::selectMic,
+        onUpdateConfig = ambientController::updateConfig,
+        onResetConfig = ambientController::resetConfig,
+        onDismiss = {
+            ambientController.setPreviewActive(false)
+            viewModel.closeAmbientVolumeDialog()
+        },
+    )
+}
+
+@Composable
+private fun CarMotionDialogHost(viewModel: PodcastViewModel) {
+    val isOpen by viewModel.isCarMotionDialogOpen.collectAsStateWithLifecycle()
+    if (!isOpen) return
+    val controller = viewModel.playbackController.carMotionController
+    val state by controller.uiState.collectAsStateWithLifecycle()
+    CarMotionConfigDialog(
+        state = state,
+        onToggleEnabled = controller::setEnabled,
+        onTogglePreview = controller::setPreviewActive,
+        onUpdateConfig = controller::updateConfig,
+        onResetConfig = controller::resetConfig,
+        onDismiss = viewModel::closeCarMotionDialog,
     )
 }

@@ -218,6 +218,31 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     val isNowPlayingOpen: StateFlow<Boolean> = _isNowPlayingOpen.asStateFlow()
     private val _isLyricsOpen = MutableStateFlow(false)
     val isLyricsOpen: StateFlow<Boolean> = _isLyricsOpen.asStateFlow()
+    private val _isAmbientVolumeDialogOpen = MutableStateFlow(false)
+    val isAmbientVolumeDialogOpen: StateFlow<Boolean> = _isAmbientVolumeDialogOpen.asStateFlow()
+
+    fun openAmbientVolumeDialog() {
+        playbackController.ambientVolumeController.refreshPermission()
+        _isAmbientVolumeDialogOpen.value = true
+    }
+
+    fun closeAmbientVolumeDialog() {
+        playbackController.ambientVolumeController.setPreviewActive(false)
+        _isAmbientVolumeDialogOpen.value = false
+    }
+
+    private val _isCarMotionDialogOpen = MutableStateFlow(false)
+    val isCarMotionDialogOpen: StateFlow<Boolean> = _isCarMotionDialogOpen.asStateFlow()
+
+    fun openCarMotionDialog() {
+        playbackController.carMotionController.refreshStatus()
+        _isCarMotionDialogOpen.value = true
+    }
+
+    fun closeCarMotionDialog() {
+        playbackController.carMotionController.setPreviewActive(false)
+        _isCarMotionDialogOpen.value = false
+    }
 
     private val _discoverState = MutableStateFlow(
         DiscoverUiState(featuredShows = repository.featuredShows)
@@ -627,6 +652,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onAppBackgrounded() {
+        playbackController.onAppBackgrounded()
         deferredAutomaticWorkJob?.cancel()
         featuredCoversJob?.cancel()
         if (autoSyncWasAutomatic) {
@@ -1372,6 +1398,7 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
 
     fun onAppForegrounded() {
         playbackController.refreshBatteryOptimizationStatus()
+        playbackController.onAppForegrounded()
         scheduleDeferredAutomaticWork()
     }
 

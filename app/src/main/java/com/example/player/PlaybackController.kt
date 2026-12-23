@@ -80,6 +80,28 @@ class PlaybackController(
     private val bluetoothStore = BluetoothResumeTracker.PrefsResumeFlagStore(context)
     private val behaviorPrefs = AppBehaviorPreferences(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val ambientVolumeController = AmbientVolumeController(
+        context = context,
+        onApplyPlayerVolume = { targetVolume ->
+            scope.launch {
+                mediaController?.volume = targetVolume.coerceIn(0f, 1f)
+            }
+        },
+    )
+    val carMotionController = CarMotionResumeController(
+        context = context,
+        onResumePlayback = {
+            scope.launch {
+                val controller = mediaController
+                val state = _playbackState.value
+                if (controller != null && controller.mediaItemCount > 0 && !controller.isPlaying) {
+                    controller.play()
+                } else if (state.currentEpisode != null && !state.isPlaying) {
+                    togglePlayPause()
+                }
+            }
+        },
+    )
     private val _playbackState = MutableStateFlow(
         PlaybackUiState(
             bluetoothAutoResumeEnabled = bluetoothStore.isAutoResumeEnabled(),
@@ -111,6 +133,11 @@ class PlaybackController(
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _playbackState.update { it.copy(isPlaying = isPlaying) }
+            ambientVolumeController.onPlaybackStateChanged(isPlaying)
+            carMotionController.onPlaybackStateChanged(
+                playing = isPlaying,
+                hasLoadedEpisode = _playbackState.value.currentEpisode != null,
+            )
             if (!isPlaying) {
                 persistCurrentProgress(completed = false)
             }
@@ -255,6 +282,7 @@ class PlaybackController(
             )
         }
 
+        ambientVolumeController.applyNightQuietStartIfNeeded(forceCheck = true)
         controller.setMediaItem(mediaItem, resumePosition)
         controller.setPlaybackSpeed(_playbackState.value.playbackSpeed)
         controller.prepare()
@@ -284,6 +312,7 @@ class PlaybackController(
             if (controller.playbackState == Player.STATE_ENDED) {
                 controller.seekTo(0L)
             }
+            ambientVolumeController.applyNightQuietStartIfNeeded()
             controller.play()
         }
     }
@@ -426,6 +455,13 @@ class PlaybackController(
                                 isPlaying = controller.isPlaying,
                             )
                         }
+                        if (controller.isPlaying != current.isPlaying) {
+                            ambientVolumeController.onPlaybackStateChanged(controller.isPlaying)
+                            carMotionController.onPlaybackStateChanged(
+                                playing = controller.isPlaying,
+                                hasLoadedEpisode = _playbackState.value.currentEpisode != null,
+                            )
+                        }
                     }
                     // Salvar progresso escreve no banco e faz todas as listas
                     // observadas emitirem de novo. A cada 15s basta para
@@ -457,6 +493,11 @@ class PlaybackController(
                         durationMs = controller.duration.takeIf { d -> d > 0L } ?: episode.durationMs,
                     )
                 }
+                ambientVolumeController.onPlaybackStateChanged(controller.isPlaying)
+                carMotionController.onPlaybackStateChanged(
+                    playing = controller.isPlaying,
+                    hasLoadedEpisode = true,
+                )
             } else {
                 // Restore last played audiobook or podcast automatically without user remembering!
                 val lastPlayed = repository.getMostRecentPlayedEpisode() ?: return@launch
@@ -468,6 +509,11 @@ class PlaybackController(
                         durationMs = lastPlayed.durationMs,
                     )
                 }
+                ambientVolumeController.onPlaybackStateChanged(false)
+                carMotionController.onPlaybackStateChanged(
+                    playing = false,
+                    hasLoadedEpisode = true,
+                )
             }
         }
     }
@@ -520,10 +566,21 @@ class PlaybackController(
         }
     }
 
+    fun onAppForegrounded() {
+        ambientVolumeController.onAppForegrounded()
+        carMotionController.refreshStatus()
+    }
+
+    fun onAppBackgrounded() {
+        ambientVolumeController.onAppBackgrounded()
+    }
+
     fun release() {
         persistCurrentProgress(completed = false)
         progressJob?.cancel()
         sleepTimerJob?.cancel()
+        ambientVolumeController.release()
+        carMotionController.release()
         mediaController?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null

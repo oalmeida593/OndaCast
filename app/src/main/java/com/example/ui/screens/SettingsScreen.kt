@@ -35,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,9 +48,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.player.AmbientVolumeUiState
+import com.example.player.CarMotionUiState
 import com.example.ui.CoverDownloadUiState
+import com.example.ui.components.AmbientNoiseMeterCard
+import com.example.ui.components.ambientStatusLabel
+import com.example.ui.components.carMotionStatusLabel
 import com.example.ui.theme.AppThemeMode
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun SettingsScreen(
@@ -73,6 +81,12 @@ fun SettingsScreen(
     onOpenBatterySettings: () -> Unit,
     onToggleBluetoothAutoResume: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    ambientVolumeStateFlow: StateFlow<AmbientVolumeUiState>,
+    onToggleAmbientVolume: (Boolean) -> Unit,
+    onOpenAmbientVolumeConfig: () -> Unit,
+    carMotionStateFlow: StateFlow<CarMotionUiState>,
+    onToggleCarMotion: (Boolean) -> Unit,
+    onOpenCarMotionConfig: () -> Unit,
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -294,6 +308,139 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        item(key = "settings_ambient_volume_card") {
+            AmbientVolumeSettingsSection(
+                stateFlow = ambientVolumeStateFlow,
+                onToggleEnabled = onToggleAmbientVolume,
+                onOpenConfig = onOpenAmbientVolumeConfig,
+            )
+        }
+
+        item(key = "settings_car_motion_card") {
+            CarMotionSettingsSection(
+                stateFlow = carMotionStateFlow,
+                onToggleEnabled = onToggleCarMotion,
+                onOpenConfig = onOpenCarMotionConfig,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CarMotionSettingsSection(
+    stateFlow: StateFlow<CarMotionUiState>,
+    onToggleEnabled: (Boolean) -> Unit,
+    onOpenConfig: () -> Unit,
+) {
+    // Isolated collection prevents sensor updates from recomposing the whole Settings screen
+    val state by stateFlow.collectAsStateWithLifecycle()
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.car_motion_section),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsSwitchRow(
+                    icon = AppIcons.DirectionsCar,
+                    title = stringResource(R.string.car_motion_title),
+                    subtitle = stringResource(R.string.car_motion_desc),
+                    checked = state.config.enabled,
+                    onCheckedChange = onToggleEnabled,
+                    testTag = "settings_car_motion_switch",
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                SettingsActionRow(
+                    icon = AppIcons.Tune,
+                    title = stringResource(R.string.car_motion_configure),
+                    subtitle = buildString {
+                        append(
+                            when (state.config.sensitivity) {
+                                com.example.player.CarMotionSensitivity.HIGH -> stringResource(R.string.car_motion_sensitivity_high)
+                                com.example.player.CarMotionSensitivity.MEDIUM -> stringResource(R.string.car_motion_sensitivity_medium)
+                                com.example.player.CarMotionSensitivity.LOW -> stringResource(R.string.car_motion_sensitivity_low)
+                            },
+                        )
+                        append(" • ")
+                        append(stringResource(R.string.car_motion_hold_seconds, state.config.holdSeconds))
+                        if (state.config.requireBluetoothConnected) {
+                            append(" • Bluetooth")
+                        }
+                    },
+                    badgeText = carMotionStatusLabel(state),
+                    badgeHighlighted = state.config.enabled && state.isMonitoring,
+                    onClick = onOpenConfig,
+                    testTag = "settings_car_motion_config_row",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmbientVolumeSettingsSection(
+    stateFlow: StateFlow<AmbientVolumeUiState>,
+    onToggleEnabled: (Boolean) -> Unit,
+    onOpenConfig: () -> Unit,
+) {
+    // Isolated collection keeps live dB meter ticks from recomposing the whole Settings screen
+    val state by stateFlow.collectAsStateWithLifecycle()
+    val isReady = state.config.enabled && state.hasPermission
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.ambient_volume_section),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsSwitchRow(
+                    icon = if (isReady) AppIcons.Mic else AppIcons.MicOff,
+                    title = stringResource(R.string.ambient_volume_title),
+                    subtitle = stringResource(R.string.ambient_volume_desc),
+                    checked = state.config.enabled,
+                    onCheckedChange = onToggleEnabled,
+                    testTag = "settings_ambient_volume_switch",
+                )
+                if (state.config.enabled && state.hasPermission) {
+                    AmbientNoiseMeterCard(
+                        currentDb = state.currentDb,
+                        thresholdDb = state.config.noiseThresholdDb,
+                        targetVolumePercent = state.targetVolumePercent,
+                        appliedVolumePercent = state.appliedVolumePercent,
+                        isListening = state.isListening,
+                        isPreviewActive = false,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                SettingsActionRow(
+                    icon = AppIcons.Tune,
+                    title = stringResource(R.string.ambient_volume_configure),
+                    subtitle = if (state.isQuietNightActive) {
+                        "${stringResource(R.string.ambient_volume_night_active_badge)} • ${state.config.quietNightVolumePercent}%"
+                    } else {
+                        "${state.config.minVolumePercent}%–${state.config.maxVolumePercent}% • ${state.config.noiseThresholdDb} dB"
+                    },
+                    badgeText = ambientStatusLabel(state),
+                    badgeHighlighted = state.isQuietNightActive || (state.config.enabled && (!state.hasPermission || state.isListening || state.isCalibrating)),
+                    onClick = onOpenConfig,
+                    testTag = "settings_ambient_volume_config_row",
+                )
             }
         }
     }
