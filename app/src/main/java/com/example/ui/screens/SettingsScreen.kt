@@ -50,11 +50,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.local.DeviceMediaOrganizer
 import com.example.player.AmbientVolumeUiState
+import com.example.player.AudioEffectsUiState
 import com.example.player.CarMotionUiState
 import com.example.ui.CoverDownloadUiState
 import com.example.ui.components.AmbientNoiseMeterCard
 import com.example.ui.components.ambientStatusLabel
+import com.example.ui.components.audioPresetLabel
 import com.example.ui.components.carMotionStatusLabel
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.StateFlow
@@ -87,6 +90,9 @@ fun SettingsScreen(
     carMotionStateFlow: StateFlow<CarMotionUiState>,
     onToggleCarMotion: (Boolean) -> Unit,
     onOpenCarMotionConfig: () -> Unit,
+    audioEffectsStateFlow: StateFlow<AudioEffectsUiState>,
+    onToggleAudioEffects: (Boolean) -> Unit,
+    onOpenAudioEffectsConfig: () -> Unit,
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -99,6 +105,7 @@ fun SettingsScreen(
     } else {
         true
     }
+    val hasAudioScanPermission = DeviceMediaOrganizer.hasAudioScanPermission(context)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -206,6 +213,12 @@ fun SettingsScreen(
                             subtitle = stringResource(
                                 if (isAutoSyncing) R.string.auto_monitor_syncing else R.string.settings_rescan_now_desc
                             ),
+                            badgeText = if (!hasAudioScanPermission && !isAutoSyncing) {
+                                stringResource(R.string.settings_audio_perm_badge)
+                            } else {
+                                null
+                            },
+                            badgeHighlighted = !hasAudioScanPermission,
                             isLoading = isAutoSyncing,
                             enabled = !isAutoSyncing && !isBatchScanning,
                             onClick = onRescanAllFolders,
@@ -223,7 +236,7 @@ fun SettingsScreen(
                         SettingsActionRow(
                             icon = AppIcons.CreateNewFolder,
                             title = stringResource(R.string.batch_import_title),
-                            subtitle = stringResource(R.string.add_multiple_folders_button),
+                            subtitle = stringResource(R.string.settings_extra_folder_desc),
                             onClick = onOpenBatchImport,
                             testTag = "settings_batch_import_row",
                         )
@@ -311,6 +324,14 @@ fun SettingsScreen(
             }
         }
 
+        item(key = "settings_audio_effects_card") {
+            AudioEffectsSettingsSection(
+                stateFlow = audioEffectsStateFlow,
+                onToggleEnabled = onToggleAudioEffects,
+                onOpenConfig = onOpenAudioEffectsConfig,
+            )
+        }
+
         item(key = "settings_ambient_volume_card") {
             AmbientVolumeSettingsSection(
                 stateFlow = ambientVolumeStateFlow,
@@ -325,6 +346,56 @@ fun SettingsScreen(
                 onToggleEnabled = onToggleCarMotion,
                 onOpenConfig = onOpenCarMotionConfig,
             )
+        }
+    }
+}
+
+@Composable
+private fun AudioEffectsSettingsSection(
+    stateFlow: StateFlow<AudioEffectsUiState>,
+    onToggleEnabled: (Boolean) -> Unit,
+    onOpenConfig: () -> Unit,
+) {
+    val state by stateFlow.collectAsStateWithLifecycle()
+    val config = state.config
+    val presetText = if (config.enabled) {
+        audioPresetLabel(config.preset)
+    } else {
+        stringResource(R.string.sound_fx_status_off)
+    }
+    val extraText = if (config.skipSilenceEnabled) " • Pula silêncio" else ""
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.sound_fx_section),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsSwitchRow(
+                    icon = AppIcons.SurroundSound,
+                    title = stringResource(R.string.sound_fx_title),
+                    subtitle = stringResource(R.string.sound_fx_desc),
+                    checked = config.enabled,
+                    onCheckedChange = onToggleEnabled,
+                    testTag = "settings_sound_fx_switch",
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                SettingsActionRow(
+                    icon = AppIcons.Tune,
+                    title = stringResource(R.string.sound_fx_configure),
+                    subtitle = "Surround ${config.surround71Percent}% • Voz ${config.voiceClarityPercent}% • Graves ${config.bassBoostPercent}%$extraText",
+                    badgeText = presetText,
+                    badgeHighlighted = config.enabled || config.skipSilenceEnabled,
+                    onClick = onOpenConfig,
+                    testTag = "settings_sound_fx_config_row",
+                )
+            }
         }
     }
 }

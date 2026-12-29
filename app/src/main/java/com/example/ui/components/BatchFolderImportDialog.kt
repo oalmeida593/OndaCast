@@ -430,7 +430,7 @@ fun FolderAutoMonitorCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -442,32 +442,25 @@ fun FolderAutoMonitorCard(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.auto_monitor_folders_title),
+                    text = if (isAutoSyncing) {
+                        stringResource(R.string.auto_monitor_syncing)
+                    } else if (autoMonitorEnabled) {
+                        stringResource(R.string.auto_monitor_folders_title)
+                    } else {
+                        "Auto-scan Music pausado"
+                    },
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        if (isAutoSyncing) {
-                            R.string.auto_monitor_syncing
-                        } else {
-                            R.string.auto_monitor_folders_desc
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
                     color = if (isAutoSyncing) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.colorScheme.onSurface
                     },
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -487,17 +480,11 @@ fun FolderAutoMonitorCard(
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.rescan_all_folders_button),
-                        tint = MaterialTheme.colorScheme.secondary,
+                        contentDescription = stringResource(R.string.settings_rescan_now_title),
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
-
-            Switch(
-                checked = autoMonitorEnabled,
-                onCheckedChange = onToggleAutoMonitor,
-                modifier = Modifier.testTag("auto_monitor_folders_switch"),
-            )
         }
     }
 }

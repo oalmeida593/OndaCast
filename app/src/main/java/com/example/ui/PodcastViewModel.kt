@@ -244,6 +244,17 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         _isCarMotionDialogOpen.value = false
     }
 
+    private val _isAudioEffectsDialogOpen = MutableStateFlow(false)
+    val isAudioEffectsDialogOpen: StateFlow<Boolean> = _isAudioEffectsDialogOpen.asStateFlow()
+
+    fun openAudioEffectsDialog() {
+        _isAudioEffectsDialogOpen.value = true
+    }
+
+    fun closeAudioEffectsDialog() {
+        _isAudioEffectsDialogOpen.value = false
+    }
+
     private val _discoverState = MutableStateFlow(
         DiscoverUiState(featuredShows = repository.featuredShows)
     )
@@ -1638,26 +1649,38 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         autoSyncJob = viewModelScope.launch {
             _isAutoSyncing.value = true
             try {
-                val result = repository.syncAllLocalFoldersIncremental()
+                val hasAudioPerm = DeviceMediaOrganizer.hasAudioScanPermission(getApplication())
+                val folderResult = repository.syncAllLocalFoldersIncremental()
+                val deviceSummary = if (hasAudioPerm) {
+                    repository.scanAllDeviceAudio()
+                } else {
+                    null
+                }
                 lastAutoSyncAtMs = System.currentTimeMillis()
-                if (result.totalNewFiles > 0) {
-                    val folderNote = if (result.foldersWithNewFiles == 1 && result.updatedFolderTitles.size == 1) {
-                        "\"${result.updatedFolderTitles.first()}\""
+                if (folderResult.totalNewFiles > 0) {
+                    val folderNote = if (folderResult.foldersWithNewFiles == 1 && folderResult.updatedFolderTitles.size == 1) {
+                        "\"${folderResult.updatedFolderTitles.first()}\""
                     } else {
-                        "${result.foldersWithNewFiles} pastas"
+                        "${folderResult.foldersWithNewFiles} pastas"
                     }
                     _importStatusMessage.value =
-                        "Monitoramento: ${result.totalNewFiles} novo(s) arquivo(s) detectado(s) em $folderNote."
-                } else if (result.totalRemovedFiles > 0 && showNoChangeNotice) {
+                        "Atualizado: ${folderResult.totalNewFiles} novo(s) arquivo(s) em $folderNote."
+                } else if (showNoChangeNotice && deviceSummary != null) {
                     _importStatusMessage.value =
-                        "Pastas atualizadas: ${result.totalRemovedFiles} arquivo(s) removido(s)."
-                } else if (showNoChangeNotice && result.foldersScanned > 0) {
+                        "Atualizado: ${deviceSummary.musicCount} música(s), ${deviceSummary.audiobookCount} audiolivro(s) e ${deviceSummary.podcastCount} podcast(s)."
+                } else if (folderResult.totalRemovedFiles > 0 && showNoChangeNotice) {
                     _importStatusMessage.value =
-                        "Todas as ${result.foldersScanned} pastas já estão atualizadas."
+                        "Pastas atualizadas: ${folderResult.totalRemovedFiles} arquivo(s) removido(s)."
+                } else if (showNoChangeNotice && folderResult.foldersScanned > 0) {
+                    _importStatusMessage.value =
+                        "Todas as ${folderResult.foldersScanned} pastas já estão atualizadas."
+                } else if (showNoChangeNotice && !hasAudioPerm) {
+                    _importStatusMessage.value =
+                        "Permita acesso aos áudios para escanear a pasta Music automaticamente."
                 }
             } catch (_: Exception) {
                 if (showNoChangeNotice) {
-                    _folderScanError.value = "Não foi possível verificar as pastas locais agora."
+                    _folderScanError.value = "Não foi possível atualizar os áudios locais agora."
                 }
             } finally {
                 _isAutoSyncing.value = false

@@ -80,6 +80,7 @@ class PlaybackController(
     private val bluetoothStore = BluetoothResumeTracker.PrefsResumeFlagStore(context)
     private val behaviorPrefs = AppBehaviorPreferences(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val audioEffectsManager = AudioEffectsManager.getInstance(context)
     val ambientVolumeController = AmbientVolumeController(
         context = context,
         onApplyPlayerVolume = { targetVolume ->

@@ -51,17 +51,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.local.DeviceMediaOrganizer
 import com.example.data.model.EpisodeItem
 import com.example.data.model.LocalFolderBook
 import com.example.data.model.PlaylistItem
 import com.example.data.model.PodcastShow
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.AmbientVolumeDialog
+import com.example.ui.components.AudioEffectsDialog
 import com.example.ui.components.BatchFolderImportDialog
 import com.example.ui.components.CarMotionConfigDialog
 import com.example.ui.components.CoverPickerDialog
@@ -152,6 +155,34 @@ fun OndaCastApp(
                 requestMicPermission()
             } else {
                 ambientController.setEnabled(enabled)
+            }
+        }
+    }
+
+    val context = LocalContext.current
+    val audioScanPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.rescanAllLocalFoldersNow()
+        }
+    }
+
+    val rescanAudioWithPermission: () -> Unit = remember(context, viewModel, audioScanPermissionLauncher) {
+        {
+            if (DeviceMediaOrganizer.hasAudioScanPermission(context)) {
+                viewModel.rescanAllLocalFoldersNow()
+            } else {
+                audioScanPermissionLauncher.launch(DeviceMediaOrganizer.requiredAudioScanPermission())
+            }
+        }
+    }
+
+    val toggleAutoMonitorWithPermission: (Boolean) -> Unit = remember(context, viewModel, audioScanPermissionLauncher) {
+        { enabled ->
+            viewModel.setAutoMonitorFoldersEnabled(enabled)
+            if (enabled && !DeviceMediaOrganizer.hasAudioScanPermission(context)) {
+                audioScanPermissionLauncher.launch(DeviceMediaOrganizer.requiredAudioScanPermission())
             }
         }
     }
@@ -328,6 +359,8 @@ fun OndaCastApp(
                                         onPlayPlaylist = playPlaylistWithPermission,
                                         onRequestNotificationPermission = onRequestNotificationPermission,
                                         onToggleAmbientVolume = toggleAmbientVolume,
+                                        onToggleAutoMonitor = toggleAutoMonitorWithPermission,
+                                        onRescanAllFolders = rescanAudioWithPermission,
                                     )
                                 }
                                 if (hasMiniPlayer) {
@@ -429,6 +462,8 @@ fun OndaCastApp(
                             onPlayPlaylist = playPlaylistWithPermission,
                             onRequestNotificationPermission = onRequestNotificationPermission,
                             onToggleAmbientVolume = toggleAmbientVolume,
+                            onToggleAutoMonitor = toggleAutoMonitorWithPermission,
+                            onRescanAllFolders = rescanAudioWithPermission,
                         )
                     }
                 }
@@ -535,6 +570,8 @@ fun OndaCastApp(
         )
 
         CarMotionDialogHost(viewModel = viewModel)
+
+        AudioEffectsDialogHost(viewModel = viewModel)
     }
 }
 
@@ -576,6 +613,8 @@ private fun MainTabOrDetailContent(
     onPlayPlaylist: (PlaylistItem) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onToggleAmbientVolume: (Boolean) -> Unit,
+    onToggleAutoMonitor: (Boolean) -> Unit,
+    onRescanAllFolders: () -> Unit,
 ) {
     when {
         organizerState.isOpen -> {
@@ -725,8 +764,8 @@ private fun MainTabOrDetailContent(
                     onPlayPlaylist = onPlayPlaylist,
                     onCreatePlaylist = { name, desc -> viewModel.createPlaylist(name, desc) },
                     onDeletePlaylist = viewModel::deletePlaylist,
-                    onToggleAutoMonitor = viewModel::setAutoMonitorFoldersEnabled,
-                    onRescanAllFolders = viewModel::rescanAllLocalFoldersNow,
+                    onToggleAutoMonitor = onToggleAutoMonitor,
+                    onRescanAllFolders = onRescanAllFolders,
                     onDismissImportStatus = viewModel::clearImportStatusMessage,
                     onDismissScanError = viewModel::clearFolderScanError,
                     onOpenShow = viewModel::openShow,
@@ -762,10 +801,10 @@ private fun MainTabOrDetailContent(
                     isBatteryOptimizationIgnored = isBatteryOptimizationIgnored,
                     bluetoothAutoResumeEnabled = bluetoothAutoResumeEnabled,
                     onSelectThemeMode = viewModel::setThemeMode,
-                    onToggleAutoMonitor = viewModel::setAutoMonitorFoldersEnabled,
+                    onToggleAutoMonitor = onToggleAutoMonitor,
                     onToggleAutoCoverDownload = viewModel::setAutoCoverDownloadEnabled,
                     onDownloadMissingCovers = viewModel::downloadMissingCoversNow,
-                    onRescanAllFolders = viewModel::rescanAllLocalFoldersNow,
+                    onRescanAllFolders = onRescanAllFolders,
                     onOpenOrganizer = viewModel::openOrganizer,
                     onOpenBatchImport = onOpenBatchImport,
                     onOpenQueue = { viewModel.openLibrarySection(LibraryFilter.QUEUE) },
@@ -779,6 +818,9 @@ private fun MainTabOrDetailContent(
                     carMotionStateFlow = viewModel.playbackController.carMotionController.uiState,
                     onToggleCarMotion = viewModel.playbackController.carMotionController::setEnabled,
                     onOpenCarMotionConfig = viewModel::openCarMotionDialog,
+                    audioEffectsStateFlow = viewModel.playbackController.audioEffectsManager.uiState,
+                    onToggleAudioEffects = viewModel.playbackController.audioEffectsManager::setEnabled,
+                    onOpenAudioEffectsConfig = viewModel::openAudioEffectsDialog,
                     bottomContentPadding = bottomContentPadding,
                 )
             }
@@ -844,6 +886,7 @@ private fun PlaybackProgressNowPlaying(
     onOpenLyrics: (() -> Unit)?,
 ) {
     val playbackState by viewModel.playbackController.playbackState.collectAsStateWithLifecycle()
+    val audioFxState by viewModel.playbackController.audioEffectsManager.uiState.collectAsStateWithLifecycle()
     NowPlayingSheet(
         playbackState = playbackState,
         onClose = onClose,
@@ -861,6 +904,8 @@ private fun PlaybackProgressNowPlaying(
         onToggleFavorite = onToggleFavorite,
         onAddToPlaylist = onAddToPlaylist,
         onOpenLyrics = onOpenLyrics,
+        audioEffectsEnabled = audioFxState.config.enabled,
+        onOpenAudioEffects = viewModel::openAudioEffectsDialog,
     )
 }
 
@@ -935,5 +980,23 @@ private fun CarMotionDialogHost(viewModel: PodcastViewModel) {
         onUpdateConfig = controller::updateConfig,
         onResetConfig = controller::resetConfig,
         onDismiss = viewModel::closeCarMotionDialog,
+    )
+}
+
+@Composable
+private fun AudioEffectsDialogHost(viewModel: PodcastViewModel) {
+    val isOpen by viewModel.isAudioEffectsDialogOpen.collectAsStateWithLifecycle()
+    if (!isOpen) return
+    val manager = viewModel.playbackController.audioEffectsManager
+    val state by manager.uiState.collectAsStateWithLifecycle()
+    AudioEffectsDialog(
+        state = state,
+        onToggleEnabled = manager::setEnabled,
+        onSelectPreset = manager::applyPreset,
+        onUpdateCustom = manager::updateCustom,
+        onToggleSkipSilence = manager::setSkipSilence,
+        onToggleLimiter = manager::setSoftLimiter,
+        onReset = manager::reset,
+        onDismiss = viewModel::closeAudioEffectsDialog,
     )
 }

@@ -3,6 +3,7 @@ package com.example.player
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -18,7 +19,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -33,7 +37,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -130,12 +136,30 @@ class PodcastPlaybackService : MediaSessionService() {
             BluetoothResumeTracker.PrefsResumeFlagStore(this)
         )
 
+        val audioEffectsManager = AudioEffectsManager.getInstance(applicationContext)
+        val surroundProcessor = Surround71AudioProcessor(
+            configProvider = { audioEffectsManager.currentConfig },
+        )
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(surroundProcessor))
+                    .build()
+            }
+        }
+
         val audioAttributes = AudioAttributes.Builder()
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
             .setUsage(C.USAGE_MEDIA)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, renderersFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -143,7 +167,17 @@ class PodcastPlaybackService : MediaSessionService() {
             .setSeekForwardIncrementMs(30_000L)
             .build()
 
+        player.skipSilenceEnabled = audioEffectsManager.currentConfig.skipSilenceEnabled
         player.addListener(playerListener)
+
+        serviceScope.launch {
+            audioEffectsManager.uiState
+                .map { it.config.skipSilenceEnabled }
+                .distinctUntilChanged()
+                .collect { skipSilence ->
+                    player.skipSilenceEnabled = skipSilence
+                }
+        }
 
         val openPlayerIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
