@@ -263,7 +263,11 @@ fun MiniPlayerBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        AnimatedEqualizerBars(isPlaying = playbackState.isPlaying)
+                        if (episode.isLiveRadio) {
+                            LiveBadgePill()
+                        } else {
+                            AnimatedEqualizerBars(isPlaying = playbackState.isPlaying)
+                        }
                         Text(
                             text = if (playbackState.isBuffering) {
                                 stringResource(R.string.buffering_label)
@@ -548,42 +552,69 @@ fun NowPlayingSheet(
                     }
                 }
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Slider(
-                        value = sliderValue,
-                        onValueChange = {
-                            isDragging = true
-                            dragPositionMs = it
-                        },
-                        onValueChangeFinished = {
-                            onSeekTo(dragPositionMs.toLong())
-                            isDragging = false
-                        },
-                        valueRange = 0f..duration.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("now_playing_slider"),
-                    )
-
-                    Row(
+                if (episode.isLiveRadio) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = formatDurationLabel(sliderValue.toLong()),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LiveBadgePill()
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = episode.podcastTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Slider(
+                            value = sliderValue,
+                            onValueChange = {
+                                isDragging = true
+                                dragPositionMs = it
+                            },
+                            onValueChangeFinished = {
+                                onSeekTo(dragPositionMs.toLong())
+                                isDragging = false
+                            },
+                            valueRange = 0f..duration.toFloat(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("now_playing_slider"),
                         )
-                        Text(
-                            text = formatDurationLabel(playbackState.durationMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = formatDurationLabel(sliderValue.toLong()),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = formatDurationLabel(playbackState.durationMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 

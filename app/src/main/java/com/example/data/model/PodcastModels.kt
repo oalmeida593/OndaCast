@@ -8,6 +8,7 @@ const val DEVICE_AUDIOBOOK_FEED_KEY: String = "device://scanned_audiobooks"
 const val DEVICE_PODCAST_FEED_KEY: String = "device://scanned_podcasts"
 const val DEVICE_MUSIC_FEED_KEY: String = "device://scanned_music"
 const val AI_NEWS_FEED_KEY: String = "onda://ai_news_podcast"
+const val RADIO_FEED_KEY: String = "radio://live"
 
 @Immutable
 data class PodcastShow(
@@ -47,17 +48,20 @@ data class EpisodeItem(
     val effectiveArtworkUrl: String
         get() = artworkUrl.ifBlank { podcastArtworkUrl }
 
+    val isLiveRadio: Boolean
+        get() = feedUrl == RADIO_FEED_KEY
+
     val isAudiobookTrack: Boolean
-        get() = !isShortAudio && (
+        get() = !isShortAudio && !isLiveRadio && (
             feedUrl == DEVICE_AUDIOBOOK_FEED_KEY ||
                 (!feedUrl.startsWith("http", ignoreCase = true) &&
                     feedUrl != DEVICE_PODCAST_FEED_KEY &&
                     feedUrl != DEVICE_MUSIC_FEED_KEY)
             )
 
-    // Audio menor que 10 min nao salva nem retoma posicao: sempre comeca do inicio.
+    // Audio menor que 10 min ou radio ao vivo nao salva nem retoma posicao.
     val savesPlaybackPosition: Boolean
-        get() = durationMs !in 1L until SHORT_AUDIO_THRESHOLD_MS
+        get() = !isLiveRadio && durationMs !in 1L until SHORT_AUDIO_THRESHOLD_MS
 
     val progressFraction: Float
         get() = if (savesPlaybackPosition && durationMs > 0L) {

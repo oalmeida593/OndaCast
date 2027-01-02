@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,8 +69,15 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.LocalFolderBook
 import com.example.data.model.PodcastShow
+import com.example.data.remote.RadioStation
 import com.example.ui.DiscoverUiState
+import com.example.ui.RadioUiState
+import com.example.ui.components.DiscoverContentMode
+import com.example.ui.components.DiscoverModeSelector
 import com.example.ui.components.PodcastArtwork
+import com.example.ui.components.RadioCompactCarouselCard
+import com.example.ui.components.RadioScope
+import com.example.ui.components.RadioStationCard
 import com.example.ui.theme.HeroOverlayBottom
 import com.example.ui.theme.LightInkOnDarkHero
 
@@ -78,10 +86,19 @@ private val discoverGenres = listOf("Todos", "Cultura", "Tecnologia", "Notícias
 @Composable
 fun DiscoverScreen(
     state: DiscoverUiState,
+    radioState: RadioUiState,
+    currentPlayingId: String?,
+    isPlaying: Boolean,
     localFolders: List<LocalFolderBook>,
     onSearchQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onSelectGenre: (String) -> Unit,
+    onSelectDiscoverMode: (DiscoverContentMode) -> Unit,
+    onSelectRadioScope: (RadioScope) -> Unit,
+    onPlayRadioStation: (RadioStation) -> Unit,
+    onToggleRadioFavorite: (RadioStation) -> Unit,
+    onRetryRadio: () -> Unit,
+    onEnsureRadioLoaded: () -> Unit,
     onOpenShow: (PodcastShow) -> Unit,
     onOpenLocalFolder: (LocalFolderBook) -> Unit,
     onResumeLocalFolder: (LocalFolderBook) -> Unit,
@@ -93,8 +110,20 @@ fun DiscoverScreen(
     bottomContentPadding: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
 ) {
+    LaunchedEffect(Unit) {
+        onEnsureRadioLoaded()
+    }
     val focusManager = LocalFocusManager.current
     val showingSearchResults = state.searchQuery.isNotBlank()
+    val isRadioMode = radioState.mode == DiscoverContentMode.RADIO
+    val radioFavoriteIds = remember(radioState.favorites) {
+        radioState.favorites.map { it.stationUuid }.toHashSet()
+    }
+    val previewRadios = remember(radioState.brazilStations, radioState.worldStations) {
+        val br = radioState.brazilStations.take(6)
+        val world = radioState.worldStations.filter { w -> br.none { it.stationUuid == w.stationUuid } }.take(4)
+        br + world
+    }
     val matchingLocalFolders = remember(showingSearchResults, state.searchQuery, localFolders) {
         if (showingSearchResults) {
             val q = state.searchQuery.trim()
@@ -165,7 +194,9 @@ fun DiscoverScreen(
                 singleLine = true,
                 placeholder = {
                     Text(
-                        text = stringResource(R.string.search_placeholder),
+                        text = stringResource(
+                            if (isRadioMode) R.string.radio_search_placeholder else R.string.search_placeholder
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 },
@@ -211,102 +242,284 @@ fun DiscoverScreen(
             )
         }
 
-        if (!showingSearchResults) {
-            item(key = "studio_hero") {
-                StudioHeroCard(onPlayHighlight = onPlayHighlight)
+        item(key = "discover_mode_selector") {
+            DiscoverModeSelector(
+                selectedMode = radioState.mode,
+                onSelectMode = onSelectDiscoverMode,
+            )
+        }
+
+        if (isRadioMode) {
+            if (!showingSearchResults) {
+                item(key = "radio_scope_chips") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val scopes = listOf(
+                            RadioScope.BRAZIL to R.string.radio_scope_brazil,
+                            RadioScope.WORLD to R.string.radio_scope_world,
+                            RadioScope.FAVORITES to R.string.radio_scope_favorites,
+                        )
+                        items(scopes, key = { it.first.name }) { (scope, labelRes) ->
+                            val selected = radioState.scope == scope
+                            val suffix = if (scope == RadioScope.FAVORITES && radioState.favorites.isNotEmpty()) {
+                                " (${radioState.favorites.size})"
+                            } else {
+                                ""
+                            }
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectRadioScope(scope) },
+                                label = {
+                                    Text(
+                                        text = "${stringResource(labelRes)}$suffix",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("radio_scope_${scope.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
             }
 
-            item(key = "genre_chips") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            val visibleRadios = when {
+                showingSearchResults -> radioState.searchResults
+                radioState.scope == RadioScope.BRAZIL -> radioState.brazilStations
+                radioState.scope == RadioScope.WORLD -> radioState.worldStations
+                else -> radioState.favorites
+            }
+            val radioBusy = radioState.isLoading || radioState.isSearching
+
+            item(key = "radio_list_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items(discoverGenres, key = { it }, contentType = { "genre_chip" }) { genre ->
-                        val selected = state.selectedGenre == genre
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectGenre(genre) },
-                            label = {
-                                Text(
-                                    text = genre,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("genre_chip_$genre"),
+                    Text(
+                        text = when {
+                            showingSearchResults -> stringResource(R.string.radio_search_results)
+                            radioState.scope == RadioScope.BRAZIL -> stringResource(R.string.radio_scope_brazil)
+                            radioState.scope == RadioScope.WORLD -> stringResource(R.string.radio_scope_world)
+                            else -> stringResource(R.string.radio_scope_favorites)
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    if (radioBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
                         )
                     }
                 }
             }
-        }
 
-        item(key = "section_title") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (showingSearchResults) R.string.search_results_section else R.string.featured_section
-                    ),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                if (state.isSearching) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                    )
+            if (radioState.errorMessage != null && !radioBusy && visibleRadios.isEmpty()) {
+                item(key = "radio_error") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = radioState.errorMessage,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FilledTonalButton(
+                                onClick = onRetryRadio,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("radio_retry_button"),
+                            ) {
+                                Text(text = stringResource(R.string.radio_retry))
+                            }
+                        }
+                    }
+                }
+            } else if (!radioBusy && visibleRadios.isEmpty()) {
+                item(key = "radio_empty") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (radioState.scope == RadioScope.FAVORITES && !showingSearchResults) {
+                                    R.string.radio_empty_favorites
+                                } else {
+                                    R.string.radio_empty_results
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
                 }
             }
-        }
 
-        if (matchingLocalFolders.isNotEmpty()) {
-            item(key = "local_search_header") {
-                Text(
-                    text = stringResource(R.string.audiobooks_folders_section),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.secondary,
+            items(visibleRadios, key = { "radio_${it.stationUuid}" }, contentType = { "radio_station" }) { station ->
+                RadioStationCard(
+                    station = station,
+                    isCurrentStation = currentPlayingId == station.episodeId,
+                    isPlaying = isPlaying && currentPlayingId == station.episodeId,
+                    isFavorite = station.stationUuid in radioFavoriteIds,
+                    onPlayOrToggle = { onPlayRadioStation(station) },
+                    onToggleFavorite = { onToggleRadioFavorite(station) },
                 )
             }
-            items(matchingLocalFolders, key = { "search_local_${it.treeUri}" }, contentType = { "folder" }) { folder ->
-                LocalFolderCard(
-                    folder = folder,
-                    onOpen = { onOpenLocalFolder(folder) },
-                    onResume = { onResumeLocalFolder(folder) },
-                )
-            }
-        }
+        } else {
+            if (!showingSearchResults) {
+                item(key = "studio_hero") {
+                    StudioHeroCard(onPlayHighlight = onPlayHighlight)
+                }
 
-        if (state.searchError != null && showingSearchResults && !state.isSearching && matchingLocalFolders.isEmpty()) {
-            item(key = "search_error") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.medium,
+                if (previewRadios.isNotEmpty()) {
+                    item(key = "discover_radios_carousel") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.radio_section_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = { onSelectDiscoverMode(DiscoverContentMode.RADIO) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("radio_see_all_button"),
+                                ) {
+                                    Text(text = stringResource(R.string.radio_see_all))
+                                }
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(
+                                    items = previewRadios,
+                                    key = { "preview_radio_${it.stationUuid}" },
+                                    contentType = { "radio_preview" },
+                                ) { station ->
+                                    RadioCompactCarouselCard(
+                                        station = station,
+                                        isPlaying = isPlaying && currentPlayingId == station.episodeId,
+                                        onClick = { onPlayRadioStation(station) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "genre_chips") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(discoverGenres, key = { it }, contentType = { "genre_chip" }) { genre ->
+                            val selected = state.selectedGenre == genre
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectGenre(genre) },
+                                label = {
+                                    Text(
+                                        text = genre,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("genre_chip_$genre"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "section_title") {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = state.searchError,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
+                        text = stringResource(
+                            if (showingSearchResults) R.string.search_results_section else R.string.featured_section
+                        ),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    if (state.isSearching) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                }
+            }
+
+            if (matchingLocalFolders.isNotEmpty()) {
+                item(key = "local_search_header") {
+                    Text(
+                        text = stringResource(R.string.audiobooks_folders_section),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                items(matchingLocalFolders, key = { "search_local_${it.treeUri}" }, contentType = { "folder" }) { folder ->
+                    LocalFolderCard(
+                        folder = folder,
+                        onOpen = { onOpenLocalFolder(folder) },
+                        onResume = { onResumeLocalFolder(folder) },
                     )
                 }
             }
-        }
 
-        items(visibleShows, key = { it.feedUrl }, contentType = { "podcast_show" }) { show ->
-            PodcastShowCard(
-                show = show,
-                onClick = { onOpenShow(show) },
-                onToggleSubscribe = { onToggleSubscribe(show) },
-            )
+            if (state.searchError != null && showingSearchResults && !state.isSearching && matchingLocalFolders.isEmpty()) {
+                item(key = "search_error") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = state.searchError,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                }
+            }
+
+            items(visibleShows, key = { it.feedUrl }, contentType = { "podcast_show" }) { show ->
+                PodcastShowCard(
+                    show = show,
+                    onClick = { onOpenShow(show) },
+                    onToggleSubscribe = { onToggleSubscribe(show) },
+                )
+            }
         }
     }
 

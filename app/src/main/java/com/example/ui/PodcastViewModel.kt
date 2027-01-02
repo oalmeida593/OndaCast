@@ -24,10 +24,15 @@ import com.example.data.remote.CoverMediaKind
 import com.example.data.remote.LyricsManager
 import com.example.data.remote.LyricsOutcome
 import com.example.data.remote.LyricsResult
+import com.example.data.remote.RadioBrowserClient
+import com.example.data.remote.RadioFavoritesPreferences
+import com.example.data.remote.RadioStation
 import com.example.player.AppBehaviorPreferences
 import com.example.player.BackgroundProtectionHelper
 import com.example.player.PlaybackController
 import com.example.player.PlaybackUiState
+import com.example.ui.components.DiscoverContentMode
+import com.example.ui.components.RadioScope
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.ThemePreferenceStore
 import kotlinx.coroutines.Job
@@ -96,6 +101,21 @@ enum class OrganizerFilter {
     PODCAST_LONG,
     MUSIC_SHORT,
 }
+
+@Immutable
+data class RadioUiState(
+    val mode: DiscoverContentMode = DiscoverContentMode.PODCASTS,
+    val scope: RadioScope = RadioScope.BRAZIL,
+    val brazilStations: List<RadioStation> = emptyList(),
+    val worldStations: List<RadioStation> = emptyList(),
+    val searchResults: List<RadioStation> = emptyList(),
+    val favorites: List<RadioStation> = emptyList(),
+    val isLoading: Boolean = false,
+    val isSearching: Boolean = false,
+    val errorMessage: String? = null,
+    val hasLoadedBrazil: Boolean = false,
+    val hasLoadedWorld: Boolean = false,
+)
 
 @Immutable
 data class MediaOrganizerUiState(
@@ -258,6 +278,15 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
     private val _discoverState = MutableStateFlow(
         DiscoverUiState(featuredShows = repository.featuredShows)
     )
+
+    private val radioClient = RadioBrowserClient()
+    private val radioFavoritesPrefs = RadioFavoritesPreferences(application)
+    private var radioLoadJob: Job? = null
+    private var radioSearchJob: Job? = null
+    private val _radioState = MutableStateFlow(
+        RadioUiState(favorites = radioFavoritesPrefs.load())
+    )
+    val radioState: StateFlow<RadioUiState> = _radioState.asStateFlow()
 
     private val _selectedShow = MutableStateFlow<PodcastShow?>(null)
     private val _isDetailLoading = MutableStateFlow(false)
@@ -1753,18 +1782,166 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         _discoverState.update { it.copy(selectedGenre = genre) }
     }
 
+    fun selectDiscoverMode(mode: DiscoverContentMode) {
+        _radioState.update { it.copy(mode = mode) }
+        if (mode == DiscoverContentMode.RADIO) {
+            ensureRadioLoaded()
+            val query = _discoverState.value.searchQuery
+            if (query.isNotBlank()) {
+                launchRadioSearch(query)
+            }
+        }
+    }
+
+    fun selectRadioScope(scope: RadioScope) {
+        _radioState.update { it.copy(scope = scope, errorMessage = null) }
+        when (scope) {
+            RadioScope.BRAZIL -> if (!_radioState.value.hasLoadedBrazil) loadRadioScope(RadioScope.BRAZIL)
+            RadioScope.WORLD -> if (!_radioState.value.hasLoadedWorld) loadRadioScope(RadioScope.WORLD)
+            RadioScope.FAVORITES -> Unit
+        }
+    }
+
+    fun ensureRadioLoaded() {
+        val st = _radioState.value
+        if (!st.hasLoadedBrazil) {
+            loadRadioScope(RadioScope.BRAZIL)
+        }
+        if (!st.hasLoadedWorld && st.worldStations.isEmpty()) {
+            viewModelScope.launch {
+                try {
+                    val world = radioClient.getWorldTopStations()
+                    _radioState.update {
+                        it.copy(worldStations = world, hasLoadedWorld = true)
+                    }
+                } catch (_: Exception) {
+                    // Silent background preload; user can retry on World tab
+                }
+            }
+        }
+    }
+
+    fun retryRadioLoad() {
+        val query = _discoverState.value.searchQuery
+        if (_radioState.value.mode == DiscoverContentMode.RADIO && query.isNotBlank()) {
+            launchRadioSearch(query)
+        } else {
+            loadRadioScope(_radioState.value.scope)
+        }
+    }
+
+    private fun loadRadioScope(scope: RadioScope) {
+        if (scope == RadioScope.FAVORITES) return
+        radioLoadJob?.cancel()
+        radioLoadJob = viewModelScope.launch {
+            _radioState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                if (scope == RadioScope.BRAZIL) {
+                    val stations = radioClient.getBrazilTopStations()
+                    _radioState.update {
+                        it.copy(
+                            brazilStations = stations,
+                            hasLoadedBrazil = true,
+                            isLoading = false,
+                            errorMessage = if (stations.isEmpty()) "Nenhuma rádio brasileira retornada agora." else null,
+                        )
+                    }
+                } else {
+                    val stations = radioClient.getWorldTopStations()
+                    _radioState.update {
+                        it.copy(
+                            worldStations = stations,
+                            hasLoadedWorld = true,
+                            isLoading = false,
+                            errorMessage = if (stations.isEmpty()) "Nenhuma rádio mundial retornada agora." else null,
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                _radioState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Não foi possível carregar as rádios agora. Verifique a internet.",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun launchRadioSearch(query: String) {
+        val clean = query.trim()
+        radioSearchJob?.cancel()
+        if (clean.isBlank()) {
+            _radioState.update { it.copy(searchResults = emptyList(), isSearching = false, errorMessage = null) }
+            return
+        }
+        radioSearchJob = viewModelScope.launch {
+            _radioState.update { it.copy(isSearching = true, errorMessage = null) }
+            try {
+                val results = radioClient.searchStations(clean)
+                _radioState.update {
+                    it.copy(
+                        searchResults = results,
+                        isSearching = false,
+                        errorMessage = if (results.isEmpty()) "Nenhuma rádio encontrada para \"$clean\"." else null,
+                    )
+                }
+            } catch (_: Exception) {
+                _radioState.update {
+                    it.copy(
+                        isSearching = false,
+                        errorMessage = "Não foi possível buscar rádios agora. Verifique a internet.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun playOrToggleRadioStation(station: RadioStation) {
+        val current = playbackController.playbackState.value.currentEpisode
+        if (current?.id == station.episodeId) {
+            playbackController.togglePlayPause()
+        } else {
+            playbackController.playEpisode(station.toEpisodeItem())
+        }
+    }
+
+    fun toggleRadioFavorite(station: RadioStation) {
+        _radioState.update { state ->
+            val exists = state.favorites.any { it.stationUuid == station.stationUuid }
+            val updated = if (exists) {
+                state.favorites.filterNot { it.stationUuid == station.stationUuid }
+            } else {
+                listOf(station) + state.favorites
+            }
+            radioFavoritesPrefs.save(updated)
+            state.copy(favorites = updated)
+        }
+    }
+
     fun onSearchQueryChange(query: String) {
         _discoverState.update { it.copy(searchQuery = query, searchError = null) }
         searchJob?.cancel()
+        radioSearchJob?.cancel()
         if (query.isBlank()) {
             _discoverState.update {
                 it.copy(searchResults = emptyList(), isSearching = false, searchError = null)
             }
+            _radioState.update {
+                it.copy(searchResults = emptyList(), isSearching = false, errorMessage = null)
+            }
             return
         }
-        searchJob = viewModelScope.launch {
-            delay(450L)
-            executeSearch(query)
+        if (_radioState.value.mode == DiscoverContentMode.RADIO) {
+            radioSearchJob = viewModelScope.launch {
+                delay(450L)
+                launchRadioSearch(query)
+            }
+        } else {
+            searchJob = viewModelScope.launch {
+                delay(450L)
+                executeSearch(query)
+            }
         }
     }
 
@@ -1772,8 +1949,13 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         val query = _discoverState.value.searchQuery
         if (query.isBlank()) return
         searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            executeSearch(query)
+        radioSearchJob?.cancel()
+        if (_radioState.value.mode == DiscoverContentMode.RADIO) {
+            launchRadioSearch(query)
+        } else {
+            searchJob = viewModelScope.launch {
+                executeSearch(query)
+            }
         }
     }
 

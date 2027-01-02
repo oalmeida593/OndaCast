@@ -289,14 +289,16 @@ class PlaybackController(
         controller.prepare()
         controller.play()
 
-        scope.launch {
-            repository.savePlaybackProgress(
-                episode = episode,
-                positionMs = resumePosition,
-                durationMs = episode.durationMs,
-                completed = false,
-            )
-            repository.removeFromQueue(episode.id)
+        if (!episode.isLiveRadio) {
+            scope.launch {
+                repository.savePlaybackProgress(
+                    episode = episode,
+                    positionMs = resumePosition,
+                    durationMs = episode.durationMs,
+                    completed = false,
+                )
+                repository.removeFromQueue(episode.id)
+            }
         }
     }
 
@@ -319,6 +321,7 @@ class PlaybackController(
     }
 
     fun seekTo(positionMs: Long) {
+        if (_playbackState.value.currentEpisode?.isLiveRadio == true) return
         val controller = mediaController ?: return
         val clamped = positionMs.coerceAtLeast(0L)
         if (controller.mediaItemCount == 0) {
@@ -553,6 +556,7 @@ class PlaybackController(
 
     private fun persistCurrentProgress(completed: Boolean) {
         val episode = _playbackState.value.currentEpisode ?: return
+        if (episode.isLiveRadio) return
         val controller = mediaController ?: return
         if (controller.mediaItemCount == 0) return
         val pos = controller.currentPosition.coerceAtLeast(0L)

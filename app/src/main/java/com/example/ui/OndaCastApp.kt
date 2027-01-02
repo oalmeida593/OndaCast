@@ -774,22 +774,37 @@ private fun MainTabOrDetailContent(
                     bottomContentPadding = bottomContentPadding,
                 )
 
-                PodcastTab.DISCOVER -> DiscoverScreen(
-                    state = discoverState,
-                    localFolders = audiobooksState.folders,
-                    onSearchQueryChange = viewModel::onSearchQueryChange,
-                    onSubmitSearch = viewModel::submitSearch,
-                    onSelectGenre = viewModel::selectGenre,
-                    onOpenShow = viewModel::openShow,
-                    onOpenLocalFolder = viewModel::openLocalFolder,
-                    onResumeLocalFolder = onResumeFolder,
-                    onToggleSubscribe = viewModel::toggleSubscription,
-                    onPlayHighlight = onPlayHighlight,
-                    onOpenAddRss = viewModel::openAddRssDialog,
-                    onDismissAddRss = viewModel::dismissAddRssDialog,
-                    onConfirmAddRss = viewModel::addRssFeed,
-                    bottomContentPadding = bottomContentPadding,
-                )
+                PodcastTab.DISCOVER -> {
+                    val radioState by viewModel.radioState.collectAsStateWithLifecycle()
+                    DiscoverScreen(
+                        state = discoverState,
+                        radioState = radioState,
+                        currentPlayingId = currentPlayingId,
+                        isPlaying = isPlaying,
+                        localFolders = audiobooksState.folders,
+                        onSearchQueryChange = viewModel::onSearchQueryChange,
+                        onSubmitSearch = viewModel::submitSearch,
+                        onSelectGenre = viewModel::selectGenre,
+                        onSelectDiscoverMode = viewModel::selectDiscoverMode,
+                        onSelectRadioScope = viewModel::selectRadioScope,
+                        onPlayRadioStation = { station ->
+                            onRequestNotificationPermission()
+                            viewModel.playOrToggleRadioStation(station)
+                        },
+                        onToggleRadioFavorite = viewModel::toggleRadioFavorite,
+                        onRetryRadio = viewModel::retryRadioLoad,
+                        onEnsureRadioLoaded = viewModel::ensureRadioLoaded,
+                        onOpenShow = viewModel::openShow,
+                        onOpenLocalFolder = viewModel::openLocalFolder,
+                        onResumeLocalFolder = onResumeFolder,
+                        onToggleSubscribe = viewModel::toggleSubscription,
+                        onPlayHighlight = onPlayHighlight,
+                        onOpenAddRss = viewModel::openAddRssDialog,
+                        onDismissAddRss = viewModel::dismissAddRssDialog,
+                        onConfirmAddRss = viewModel::addRssFeed,
+                        bottomContentPadding = bottomContentPadding,
+                    )
+                }
 
                 PodcastTab.SETTINGS -> SettingsScreen(
                     themeMode = themeMode,

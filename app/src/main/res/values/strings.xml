@@ -317,4 +317,21 @@
     <string name="sound_fx_limiter_desc">Evita estouros e chiados quando graves, voz ou ganho estiverem altos</string>
     <string name="sound_fx_reset">Restaurar</string>
     <string name="sound_fx_done">Concluir</string>
+    <string name="radio_mode_podcasts">Podcasts</string>
+    <string name="radio_mode_live">Rádios</string>
+    <string name="radio_scope_brazil">Brasil</string>
+    <string name="radio_scope_world">Top do Mundo</string>
+    <string name="radio_scope_favorites">Favoritas</string>
+    <string name="radio_section_title">Rádios Ao Vivo (Brasil e Mundo)</string>
+    <string name="radio_search_results">Rádios encontradas</string>
+    <string name="radio_see_all">Ver todas</string>
+    <string name="radio_live_badge">AO VIVO</string>
+    <string name="radio_search_placeholder">Buscar rádio brasileira ou do mundo…</string>
+    <string name="radio_loading">Carregando estações ao vivo…</string>
+    <string name="radio_empty_favorites">Toque no coração em uma rádio para salvar nos seus favoritos.</string>
+    <string name="radio_empty_results">Nenhuma rádio encontrada para essa busca.</string>
+    <string name="radio_error_load">Não foi possível carregar as rádios agora. Verifique a internet.</string>
+    <string name="radio_retry">Tentar novamente</string>
+    <string name="radio_fav_add_cd">Favoritar rádio</string>
+    <string name="radio_fav_remove_cd">Remover rádio dos favoritos</string>
 </resources>
