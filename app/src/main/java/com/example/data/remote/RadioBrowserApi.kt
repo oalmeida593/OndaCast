@@ -100,6 +100,7 @@ interface RadioBrowserRetrofitApi {
     @GET("json/stations/search")
     suspend fun searchStations(
         @Query("name") name: String? = null,
+        @Query("tag") tag: String? = null,
         @Query("countrycode") countryCode: String? = null,
         @Query("order") order: String = "votes",
         @Query("reverse") reverse: Boolean = true,
@@ -149,6 +150,18 @@ class RadioBrowserClient(
     suspend fun getWorldTopStations(): List<RadioStation> = withContext(Dispatchers.IO) {
         callWithFallback { api ->
             api.getTopWorldStations(hideBroken = true)
+        }
+    }
+
+    suspend fun getClassicalStations(): List<RadioStation> = withContext(Dispatchers.IO) {
+        callWithFallback { api ->
+            api.searchStations(tag = "classical", order = "votes", reverse = true, limit = 45)
+        }
+    }
+
+    suspend fun getPianoStations(): List<RadioStation> = withContext(Dispatchers.IO) {
+        callWithFallback { api ->
+            api.searchStations(tag = "piano", order = "votes", reverse = true, limit = 45)
         }
     }
 

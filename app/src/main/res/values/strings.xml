@@ -321,8 +321,11 @@
     <string name="radio_mode_live">Rádios</string>
     <string name="radio_scope_brazil">Brasil</string>
     <string name="radio_scope_world">Top do Mundo</string>
+    <string name="radio_scope_classical">Clássicas</string>
+    <string name="radio_scope_piano">Piano</string>
     <string name="radio_scope_favorites">Favoritas</string>
     <string name="radio_section_title">Rádios Ao Vivo (Brasil e Mundo)</string>
+    <string name="radio_classical_section_title">Rádios Clássicas &amp; Piano</string>
     <string name="radio_search_results">Rádios encontradas</string>
     <string name="radio_see_all">Ver todas</string>
     <string name="radio_live_badge">AO VIVO</string>

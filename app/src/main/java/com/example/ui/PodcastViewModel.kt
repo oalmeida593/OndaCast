@@ -108,6 +108,8 @@ data class RadioUiState(
     val scope: RadioScope = RadioScope.BRAZIL,
     val brazilStations: List<RadioStation> = emptyList(),
     val worldStations: List<RadioStation> = emptyList(),
+    val classicalStations: List<RadioStation> = emptyList(),
+    val pianoStations: List<RadioStation> = emptyList(),
     val searchResults: List<RadioStation> = emptyList(),
     val favorites: List<RadioStation> = emptyList(),
     val isLoading: Boolean = false,
@@ -115,6 +117,8 @@ data class RadioUiState(
     val errorMessage: String? = null,
     val hasLoadedBrazil: Boolean = false,
     val hasLoadedWorld: Boolean = false,
+    val hasLoadedClassical: Boolean = false,
+    val hasLoadedPiano: Boolean = false,
 )
 
 @Immutable
@@ -1798,6 +1802,8 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         when (scope) {
             RadioScope.BRAZIL -> if (!_radioState.value.hasLoadedBrazil) loadRadioScope(RadioScope.BRAZIL)
             RadioScope.WORLD -> if (!_radioState.value.hasLoadedWorld) loadRadioScope(RadioScope.WORLD)
+            RadioScope.CLASSICAL -> if (!_radioState.value.hasLoadedClassical) loadRadioScope(RadioScope.CLASSICAL)
+            RadioScope.PIANO -> if (!_radioState.value.hasLoadedPiano) loadRadioScope(RadioScope.PIANO)
             RadioScope.FAVORITES -> Unit
         }
     }
@@ -1819,6 +1825,30 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        if (!st.hasLoadedClassical && st.classicalStations.isEmpty()) {
+            viewModelScope.launch {
+                try {
+                    val classical = radioClient.getClassicalStations()
+                    _radioState.update {
+                        it.copy(classicalStations = classical, hasLoadedClassical = true)
+                    }
+                } catch (_: Exception) {
+                    // Silent background preload; user can retry on Classical tab
+                }
+            }
+        }
+        if (!st.hasLoadedPiano && st.pianoStations.isEmpty()) {
+            viewModelScope.launch {
+                try {
+                    val piano = radioClient.getPianoStations()
+                    _radioState.update {
+                        it.copy(pianoStations = piano, hasLoadedPiano = true)
+                    }
+                } catch (_: Exception) {
+                    // Silent background preload; user can retry on Piano tab
+                }
+            }
+        }
     }
 
     fun retryRadioLoad() {
@@ -1836,26 +1866,52 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
         radioLoadJob = viewModelScope.launch {
             _radioState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                if (scope == RadioScope.BRAZIL) {
-                    val stations = radioClient.getBrazilTopStations()
-                    _radioState.update {
-                        it.copy(
-                            brazilStations = stations,
-                            hasLoadedBrazil = true,
-                            isLoading = false,
-                            errorMessage = if (stations.isEmpty()) "Nenhuma rádio brasileira retornada agora." else null,
-                        )
+                when (scope) {
+                    RadioScope.BRAZIL -> {
+                        val stations = radioClient.getBrazilTopStations()
+                        _radioState.update {
+                            it.copy(
+                                brazilStations = stations,
+                                hasLoadedBrazil = true,
+                                isLoading = false,
+                                errorMessage = if (stations.isEmpty()) "Nenhuma rádio brasileira retornada agora." else null,
+                            )
+                        }
                     }
-                } else {
-                    val stations = radioClient.getWorldTopStations()
-                    _radioState.update {
-                        it.copy(
-                            worldStations = stations,
-                            hasLoadedWorld = true,
-                            isLoading = false,
-                            errorMessage = if (stations.isEmpty()) "Nenhuma rádio mundial retornada agora." else null,
-                        )
+                    RadioScope.WORLD -> {
+                        val stations = radioClient.getWorldTopStations()
+                        _radioState.update {
+                            it.copy(
+                                worldStations = stations,
+                                hasLoadedWorld = true,
+                                isLoading = false,
+                                errorMessage = if (stations.isEmpty()) "Nenhuma rádio mundial retornada agora." else null,
+                            )
+                        }
                     }
+                    RadioScope.CLASSICAL -> {
+                        val stations = radioClient.getClassicalStations()
+                        _radioState.update {
+                            it.copy(
+                                classicalStations = stations,
+                                hasLoadedClassical = true,
+                                isLoading = false,
+                                errorMessage = if (stations.isEmpty()) "Nenhuma rádio clássica retornada agora." else null,
+                            )
+                        }
+                    }
+                    RadioScope.PIANO -> {
+                        val stations = radioClient.getPianoStations()
+                        _radioState.update {
+                            it.copy(
+                                pianoStations = stations,
+                                hasLoadedPiano = true,
+                                isLoading = false,
+                                errorMessage = if (stations.isEmpty()) "Nenhuma rádio de piano retornada agora." else null,
+                            )
+                        }
+                    }
+                    RadioScope.FAVORITES -> Unit
                 }
             } catch (_: Exception) {
                 _radioState.update {

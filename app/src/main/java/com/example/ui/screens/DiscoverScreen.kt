@@ -124,6 +124,11 @@ fun DiscoverScreen(
         val world = radioState.worldStations.filter { w -> br.none { it.stationUuid == w.stationUuid } }.take(4)
         br + world
     }
+    val previewClassicalPiano = remember(radioState.classicalStations, radioState.pianoStations) {
+        val classical = radioState.classicalStations.take(5)
+        val piano = radioState.pianoStations.filter { p -> classical.none { it.stationUuid == p.stationUuid } }.take(5)
+        classical + piano
+    }
     val matchingLocalFolders = remember(showingSearchResults, state.searchQuery, localFolders) {
         if (showingSearchResults) {
             val q = state.searchQuery.trim()
@@ -256,6 +261,8 @@ fun DiscoverScreen(
                         val scopes = listOf(
                             RadioScope.BRAZIL to R.string.radio_scope_brazil,
                             RadioScope.WORLD to R.string.radio_scope_world,
+                            RadioScope.CLASSICAL to R.string.radio_scope_classical,
+                            RadioScope.PIANO to R.string.radio_scope_piano,
                             RadioScope.FAVORITES to R.string.radio_scope_favorites,
                         )
                         items(scopes, key = { it.first.name }) { (scope, labelRes) ->
@@ -292,6 +299,8 @@ fun DiscoverScreen(
                 showingSearchResults -> radioState.searchResults
                 radioState.scope == RadioScope.BRAZIL -> radioState.brazilStations
                 radioState.scope == RadioScope.WORLD -> radioState.worldStations
+                radioState.scope == RadioScope.CLASSICAL -> radioState.classicalStations
+                radioState.scope == RadioScope.PIANO -> radioState.pianoStations
                 else -> radioState.favorites
             }
             val radioBusy = radioState.isLoading || radioState.isSearching
@@ -307,6 +316,8 @@ fun DiscoverScreen(
                             showingSearchResults -> stringResource(R.string.radio_search_results)
                             radioState.scope == RadioScope.BRAZIL -> stringResource(R.string.radio_scope_brazil)
                             radioState.scope == RadioScope.WORLD -> stringResource(R.string.radio_scope_world)
+                            radioState.scope == RadioScope.CLASSICAL -> stringResource(R.string.radio_scope_classical)
+                            radioState.scope == RadioScope.PIANO -> stringResource(R.string.radio_scope_piano)
                             else -> stringResource(R.string.radio_scope_favorites)
                         },
                         style = MaterialTheme.typography.titleLarge,
@@ -415,6 +426,49 @@ fun DiscoverScreen(
                                 items(
                                     items = previewRadios,
                                     key = { "preview_radio_${it.stationUuid}" },
+                                    contentType = { "radio_preview" },
+                                ) { station ->
+                                    RadioCompactCarouselCard(
+                                        station = station,
+                                        isPlaying = isPlaying && currentPlayingId == station.episodeId,
+                                        onClick = { onPlayRadioStation(station) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (previewClassicalPiano.isNotEmpty()) {
+                    item(key = "discover_classical_piano_carousel") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.radio_classical_section_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = {
+                                        onSelectRadioScope(RadioScope.CLASSICAL)
+                                        onSelectDiscoverMode(DiscoverContentMode.RADIO)
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("radio_classical_see_all_button"),
+                                ) {
+                                    Text(text = stringResource(R.string.radio_see_all))
+                                }
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(
+                                    items = previewClassicalPiano,
+                                    key = { "preview_classical_${it.stationUuid}" },
                                     contentType = { "radio_preview" },
                                 ) { station ->
                                     RadioCompactCarouselCard(

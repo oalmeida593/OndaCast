@@ -50,6 +50,8 @@ enum class DiscoverContentMode {
 enum class RadioScope {
     BRAZIL,
     WORLD,
+    CLASSICAL,
+    PIANO,
     FAVORITES,
 }
 
